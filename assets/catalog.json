@@ -1,0 +1,1476 @@
+{
+  "1102": {
+    "id": "1102",
+    "name": "散华",
+    "kind": "角色",
+    "star": 4,
+    "icon": "icons/1102.webp",
+    "portrait": "portraits/1102.webp"
+  },
+  "1103": {
+    "id": "1103",
+    "name": "白芷",
+    "kind": "角色",
+    "star": 4,
+    "icon": "icons/1103.webp",
+    "portrait": "portraits/1103.webp"
+  },
+  "1104": {
+    "id": "1104",
+    "name": "凌阳",
+    "kind": "角色",
+    "star": 5,
+    "icon": "icons/1104.webp",
+    "portrait": "portraits/1104.webp"
+  },
+  "1105": {
+    "id": "1105",
+    "name": "折枝",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21050026",
+    "icon": "icons/1105.webp",
+    "portrait": "portraits/1105.webp"
+  },
+  "1106": {
+    "id": "1106",
+    "name": "釉瑚",
+    "kind": "角色",
+    "star": 4,
+    "icon": "icons/1106.webp",
+    "portrait": "portraits/1106.webp"
+  },
+  "1107": {
+    "id": "1107",
+    "name": "珂莱塔",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21030016",
+    "icon": "icons/1107.webp",
+    "portrait": "portraits/1107.webp"
+  },
+  "1108": {
+    "id": "1108",
+    "name": "绯雪",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21020086",
+    "icon": "icons/1108.webp",
+    "portrait": "portraits/1108.webp"
+  },
+  "1109": {
+    "id": "1109",
+    "name": "洛瑟菈",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21050086",
+    "icon": "icons/1109.webp",
+    "portrait": "portraits/1109.webp"
+  },
+  "1110": {
+    "id": "1110",
+    "name": "穗穗",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21050096",
+    "icon": "icons/1110.webp",
+    "portrait": "portraits/1110.webp"
+  },
+  "1202": {
+    "id": "1202",
+    "name": "炽霞",
+    "kind": "角色",
+    "star": 4,
+    "icon": "icons/1202.webp",
+    "portrait": "portraits/1202.webp"
+  },
+  "1203": {
+    "id": "1203",
+    "name": "安可",
+    "kind": "角色",
+    "star": 5,
+    "icon": "icons/1203.webp",
+    "portrait": "portraits/1203.webp"
+  },
+  "1204": {
+    "id": "1204",
+    "name": "莫特斐",
+    "kind": "角色",
+    "star": 4,
+    "icon": "icons/1204.webp",
+    "portrait": "portraits/1204.webp"
+  },
+  "1205": {
+    "id": "1205",
+    "name": "长离",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21020016",
+    "icon": "icons/1205.webp",
+    "portrait": "portraits/1205.webp"
+  },
+  "1206": {
+    "id": "1206",
+    "name": "布兰特",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21020036",
+    "icon": "icons/1206.webp",
+    "portrait": "portraits/1206.webp"
+  },
+  "1207": {
+    "id": "1207",
+    "name": "露帕",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21010036",
+    "icon": "icons/1207.webp",
+    "portrait": "portraits/1207.webp"
+  },
+  "1208": {
+    "id": "1208",
+    "name": "嘉贝莉娜",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21030036",
+    "icon": "icons/1208.webp",
+    "portrait": "portraits/1208.webp"
+  },
+  "1209": {
+    "id": "1209",
+    "name": "莫宁",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21010066",
+    "icon": "icons/1209.webp",
+    "portrait": "portraits/1209.webp"
+  },
+  "1210": {
+    "id": "1210",
+    "name": "爱弥斯",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21020076",
+    "icon": "icons/1210.webp",
+    "portrait": "portraits/1210.webp"
+  },
+  "1211": {
+    "id": "1211",
+    "name": "达妮娅",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21050076",
+    "icon": "icons/1211.webp",
+    "portrait": "portraits/1211.webp"
+  },
+  "1212": {
+    "id": "1212",
+    "name": "景燃",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21010076",
+    "icon": "icons/1212.webp",
+    "portrait": "portraits/1212.webp"
+  },
+  "1213": {
+    "id": "1213",
+    "name": "安娜",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21050126",
+    "icon": "icons/1213.webp",
+    "portrait": "portraits/1213.webp"
+  },
+  "1301": {
+    "id": "1301",
+    "name": "卡卡罗",
+    "kind": "角色",
+    "star": 5,
+    "icon": "icons/1301.webp",
+    "portrait": "portraits/1301.webp"
+  },
+  "1302": {
+    "id": "1302",
+    "name": "吟霖",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21050016",
+    "icon": "icons/1302.webp",
+    "portrait": "portraits/1302.webp"
+  },
+  "1303": {
+    "id": "1303",
+    "name": "渊武",
+    "kind": "角色",
+    "star": 4,
+    "icon": "icons/1303.webp",
+    "portrait": "portraits/1303.webp"
+  },
+  "1304": {
+    "id": "1304",
+    "name": "今汐",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21010026",
+    "icon": "icons/1304.webp",
+    "portrait": "portraits/1304.webp"
+  },
+  "1305": {
+    "id": "1305",
+    "name": "相里要",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21040016",
+    "icon": "icons/1305.webp",
+    "portrait": "portraits/1305.webp"
+  },
+  "1306": {
+    "id": "1306",
+    "name": "奥古斯塔",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21010046",
+    "icon": "icons/1306.webp",
+    "portrait": "portraits/1306.webp"
+  },
+  "1307": {
+    "id": "1307",
+    "name": "卜灵",
+    "kind": "角色",
+    "star": 4,
+    "icon": "icons/1307.webp",
+    "portrait": "portraits/1307.webp"
+  },
+  "1308": {
+    "id": "1308",
+    "name": "丽贝卡",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21030066",
+    "icon": "icons/1308.webp",
+    "portrait": "portraits/1308.webp"
+  },
+  "1309": {
+    "id": "1309",
+    "name": "漂泊者·导电",
+    "kind": "角色",
+    "star": 5,
+    "icon": "icons/1309.webp",
+    "portrait": "portraits/1309.webp"
+  },
+  "1310": {
+    "id": "1310",
+    "name": "漂泊者·导电",
+    "kind": "角色",
+    "star": 5,
+    "icon": "icons/1310.webp",
+    "portrait": "portraits/1310.webp"
+  },
+  "1311": {
+    "id": "1311",
+    "name": "心",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21050116",
+    "icon": "icons/1311.webp",
+    "portrait": "portraits/1311.webp"
+  },
+  "1312": {
+    "id": "1312",
+    "name": "锁暝",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21020107",
+    "icon": "icons/1312.webp",
+    "portrait": "portraits/1312.webp"
+  },
+  "1402": {
+    "id": "1402",
+    "name": "秧秧",
+    "kind": "角色",
+    "star": 4,
+    "icon": "icons/1402.webp",
+    "portrait": "portraits/1402.webp"
+  },
+  "1403": {
+    "id": "1403",
+    "name": "秋水",
+    "kind": "角色",
+    "star": 4,
+    "icon": "icons/1403.webp",
+    "portrait": "portraits/1403.webp"
+  },
+  "1404": {
+    "id": "1404",
+    "name": "忌炎",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21010016",
+    "icon": "icons/1404.webp",
+    "portrait": "portraits/1404.webp"
+  },
+  "1405": {
+    "id": "1405",
+    "name": "鉴心",
+    "kind": "角色",
+    "star": 5,
+    "icon": "icons/1405.webp",
+    "portrait": "portraits/1405.webp"
+  },
+  "1406": {
+    "id": "1406",
+    "name": "漂泊者·气动",
+    "kind": "角色",
+    "star": 5,
+    "icon": "icons/1406.webp",
+    "portrait": "portraits/1406.webp"
+  },
+  "1407": {
+    "id": "1407",
+    "name": "夏空",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21030026",
+    "icon": "icons/1407.webp",
+    "portrait": "portraits/1407.webp"
+  },
+  "1408": {
+    "id": "1408",
+    "name": "漂泊者·气动",
+    "kind": "角色",
+    "star": 5,
+    "icon": "icons/1408.webp",
+    "portrait": "portraits/1408.webp"
+  },
+  "1409": {
+    "id": "1409",
+    "name": "卡提希娅",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21020056",
+    "icon": "icons/1409.webp",
+    "portrait": "portraits/1409.webp"
+  },
+  "1410": {
+    "id": "1410",
+    "name": "尤诺",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21040046",
+    "icon": "icons/1410.webp",
+    "portrait": "portraits/1410.webp"
+  },
+  "1411": {
+    "id": "1411",
+    "name": "仇远",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21020066",
+    "icon": "icons/1411.webp",
+    "portrait": "portraits/1411.webp"
+  },
+  "1412": {
+    "id": "1412",
+    "name": "西格莉卡",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21040066",
+    "icon": "icons/1412.webp",
+    "portrait": "portraits/1412.webp"
+  },
+  "1413": {
+    "id": "1413",
+    "name": "清宵",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21020106",
+    "icon": "icons/1413.webp",
+    "portrait": "portraits/1413.webp"
+  },
+  "1501": {
+    "id": "1501",
+    "name": "漂泊者·衍射",
+    "kind": "角色",
+    "star": 5,
+    "icon": "icons/1501.webp",
+    "portrait": "portraits/1501.webp"
+  },
+  "1502": {
+    "id": "1502",
+    "name": "漂泊者·衍射",
+    "kind": "角色",
+    "star": 5,
+    "icon": "icons/1502.webp",
+    "portrait": "portraits/1502.webp"
+  },
+  "1503": {
+    "id": "1503",
+    "name": "维里奈",
+    "kind": "角色",
+    "star": 5,
+    "icon": "icons/1503.webp",
+    "portrait": "portraits/1503.webp"
+  },
+  "1504": {
+    "id": "1504",
+    "name": "灯灯",
+    "kind": "角色",
+    "star": 4,
+    "icon": "icons/1504.webp",
+    "portrait": "portraits/1504.webp"
+  },
+  "1505": {
+    "id": "1505",
+    "name": "守岸人",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21050036",
+    "icon": "icons/1505.webp",
+    "portrait": "portraits/1505.webp"
+  },
+  "1506": {
+    "id": "1506",
+    "name": "菲比",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21050046",
+    "icon": "icons/1506.webp",
+    "portrait": "portraits/1506.webp"
+  },
+  "1507": {
+    "id": "1507",
+    "name": "赞妮",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21040036",
+    "icon": "icons/1507.webp",
+    "portrait": "portraits/1507.webp"
+  },
+  "1508": {
+    "id": "1508",
+    "name": "千咲",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21010056",
+    "icon": "icons/1508.webp",
+    "portrait": "portraits/1508.webp"
+  },
+  "1509": {
+    "id": "1509",
+    "name": "琳奈",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21030046",
+    "icon": "icons/1509.webp",
+    "portrait": "portraits/1509.webp"
+  },
+  "1510": {
+    "id": "1510",
+    "name": "陆·赫斯",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21040056",
+    "icon": "icons/1510.webp",
+    "portrait": "portraits/1510.webp"
+  },
+  "1511": {
+    "id": "1511",
+    "name": "露西",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21030056",
+    "icon": "icons/1511.webp",
+    "portrait": "portraits/1511.webp"
+  },
+  "1512": {
+    "id": "1512",
+    "name": "莉莉",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21030076",
+    "icon": "icons/1512.webp",
+    "portrait": "portraits/1512.webp"
+  },
+  "1513": {
+    "id": "1513",
+    "name": "露希尔",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21030086",
+    "icon": "icons/1513.webp",
+    "portrait": "portraits/1513.webp"
+  },
+  "1601": {
+    "id": "1601",
+    "name": "桃祈",
+    "kind": "角色",
+    "star": 4,
+    "icon": "icons/1601.webp",
+    "portrait": "portraits/1601.webp"
+  },
+  "1602": {
+    "id": "1602",
+    "name": "丹瑾",
+    "kind": "角色",
+    "star": 4,
+    "icon": "icons/1602.webp",
+    "portrait": "portraits/1602.webp"
+  },
+  "1603": {
+    "id": "1603",
+    "name": "椿",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21020026",
+    "icon": "icons/1603.webp",
+    "portrait": "portraits/1603.webp"
+  },
+  "1604": {
+    "id": "1604",
+    "name": "漂泊者·湮灭",
+    "kind": "角色",
+    "star": 5,
+    "icon": "icons/1604.webp",
+    "portrait": "portraits/1604.webp"
+  },
+  "1605": {
+    "id": "1605",
+    "name": "漂泊者·湮灭",
+    "kind": "角色",
+    "star": 5,
+    "icon": "icons/1605.webp",
+    "portrait": "portraits/1605.webp"
+  },
+  "1606": {
+    "id": "1606",
+    "name": "洛可可",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21040026",
+    "icon": "icons/1606.webp",
+    "portrait": "portraits/1606.webp"
+  },
+  "1607": {
+    "id": "1607",
+    "name": "坎特蕾拉",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21050056",
+    "icon": "icons/1607.webp",
+    "portrait": "portraits/1607.webp"
+  },
+  "1608": {
+    "id": "1608",
+    "name": "弗洛洛",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21050066",
+    "icon": "icons/1608.webp",
+    "portrait": "portraits/1608.webp"
+  },
+  "1610": {
+    "id": "1610",
+    "name": "秧秧·玄翎",
+    "kind": "角色",
+    "star": 5,
+    "sig": "21020096",
+    "icon": "icons/1610.webp",
+    "portrait": "portraits/1610.webp"
+  },
+  "21010013": {
+    "id": "21010013",
+    "name": "暗夜长刃·玄明",
+    "kind": "武器",
+    "star": 3,
+    "icon": "icons/21010013.webp"
+  },
+  "21010015": {
+    "id": "21010015",
+    "name": "浩境粼光",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21010015.webp"
+  },
+  "21010016": {
+    "id": "21010016",
+    "name": "苍鳞千嶂",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21010016.webp"
+  },
+  "21010023": {
+    "id": "21010023",
+    "name": "源能长刃·测壹",
+    "kind": "武器",
+    "star": 3,
+    "icon": "icons/21010023.webp"
+  },
+  "21010024": {
+    "id": "21010024",
+    "name": "异响空灵",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21010024.webp"
+  },
+  "21010026": {
+    "id": "21010026",
+    "name": "时和岁稔",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21010026.webp"
+  },
+  "21010034": {
+    "id": "21010034",
+    "name": "重破刃-41型",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21010034.webp"
+  },
+  "21010036": {
+    "id": "21010036",
+    "name": "焰痕",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21010036.webp"
+  },
+  "21010043": {
+    "id": "21010043",
+    "name": "远行者长刃·辟路",
+    "kind": "武器",
+    "star": 3,
+    "icon": "icons/21010043.webp"
+  },
+  "21010044": {
+    "id": "21010044",
+    "name": "永夜长明",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21010044.webp"
+  },
+  "21010045": {
+    "id": "21010045",
+    "name": "源能机锋",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21010045.webp"
+  },
+  "21010046": {
+    "id": "21010046",
+    "name": "驭冕铸雷之权",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21010046.webp"
+  },
+  "21010053": {
+    "id": "21010053",
+    "name": "戍关长刃·定军",
+    "kind": "武器",
+    "star": 3,
+    "icon": "icons/21010053.webp"
+  },
+  "21010056": {
+    "id": "21010056",
+    "name": "昙切",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21010056.webp"
+  },
+  "21010063": {
+    "id": "21010063",
+    "name": "钧天正音",
+    "kind": "武器",
+    "star": 3,
+    "icon": "icons/21010063.webp"
+  },
+  "21010064": {
+    "id": "21010064",
+    "name": "东落",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21010064.webp"
+  },
+  "21010066": {
+    "id": "21010066",
+    "name": "宙算仪轨",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21010066.webp"
+  },
+  "21010074": {
+    "id": "21010074",
+    "name": "纹秋",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21010074.webp"
+  },
+  "21010076": {
+    "id": "21010076",
+    "name": "千般渡",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21010076.webp"
+  },
+  "21010084": {
+    "id": "21010084",
+    "name": "凋亡频移",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21010084.webp"
+  },
+  "21010094": {
+    "id": "21010094",
+    "name": "容赦的沉思录",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21010094.webp"
+  },
+  "21010104": {
+    "id": "21010104",
+    "name": "金穹",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21010104.webp"
+  },
+  "21010114": {
+    "id": "21010114",
+    "name": "旧齿",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21010114.webp"
+  },
+  "21020013": {
+    "id": "21020013",
+    "name": "暗夜迅刀·黑闪",
+    "kind": "武器",
+    "star": 3,
+    "icon": "icons/21020013.webp"
+  },
+  "21020015": {
+    "id": "21020015",
+    "name": "千古洑流",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21020015.webp"
+  },
+  "21020016": {
+    "id": "21020016",
+    "name": "赫奕流明",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21020016.webp"
+  },
+  "21020017": {
+    "id": "21020017",
+    "name": "心之锚",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21020017.webp"
+  },
+  "21020023": {
+    "id": "21020023",
+    "name": "源能迅刀·测贰",
+    "kind": "武器",
+    "star": 3,
+    "icon": "icons/21020023.webp"
+  },
+  "21020024": {
+    "id": "21020024",
+    "name": "行进序曲",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21020024.webp"
+  },
+  "21020026": {
+    "id": "21020026",
+    "name": "裁春",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21020026.webp"
+  },
+  "21020034": {
+    "id": "21020034",
+    "name": "瞬斩刀-18型",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21020034.webp"
+  },
+  "21020036": {
+    "id": "21020036",
+    "name": "不灭航路",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21020036.webp"
+  },
+  "21020043": {
+    "id": "21020043",
+    "name": "远行者迅刀·旅迹",
+    "kind": "武器",
+    "star": 3,
+    "icon": "icons/21020043.webp"
+  },
+  "21020044": {
+    "id": "21020044",
+    "name": "不归孤军",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21020044.webp"
+  },
+  "21020045": {
+    "id": "21020045",
+    "name": "镭射切变",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21020045.webp"
+  },
+  "21020046": {
+    "id": "21020046",
+    "name": "血誓盟约",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21020046.webp"
+  },
+  "21020053": {
+    "id": "21020053",
+    "name": "戍关迅刀·镇海",
+    "kind": "武器",
+    "star": 3,
+    "icon": "icons/21020053.webp"
+  },
+  "21020056": {
+    "id": "21020056",
+    "name": "不屈命定之冠",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21020056.webp"
+  },
+  "21020064": {
+    "id": "21020064",
+    "name": "西升",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21020064.webp"
+  },
+  "21020066": {
+    "id": "21020066",
+    "name": "裁竹",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21020066.webp"
+  },
+  "21020074": {
+    "id": "21020074",
+    "name": "飞景",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21020074.webp"
+  },
+  "21020076": {
+    "id": "21020076",
+    "name": "永远的启明星",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21020076.webp"
+  },
+  "21020084": {
+    "id": "21020084",
+    "name": "永续坍缩",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21020084.webp"
+  },
+  "21020086": {
+    "id": "21020086",
+    "name": "灼霜",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21020086.webp"
+  },
+  "21020094": {
+    "id": "21020094",
+    "name": "风流的寓言诗",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21020094.webp"
+  },
+  "21020096": {
+    "id": "21020096",
+    "name": "天之苍苍",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21020096.webp"
+  },
+  "21020104": {
+    "id": "21020104",
+    "name": "翼锋",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21020104.webp"
+  },
+  "21020106": {
+    "id": "21020106",
+    "name": "云琅",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21020106.webp"
+  },
+  "21020107": {
+    "id": "21020107",
+    "name": "沉冥",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21020107.webp"
+  },
+  "21030013": {
+    "id": "21030013",
+    "name": "暗夜佩枪·暗星",
+    "kind": "武器",
+    "star": 3,
+    "icon": "icons/21030013.webp"
+  },
+  "21030015": {
+    "id": "21030015",
+    "name": "停驻之烟",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21030015.webp"
+  },
+  "21030016": {
+    "id": "21030016",
+    "name": "死与舞",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21030016.webp"
+  },
+  "21030023": {
+    "id": "21030023",
+    "name": "源能佩枪·测叁",
+    "kind": "武器",
+    "star": 3,
+    "icon": "icons/21030023.webp"
+  },
+  "21030024": {
+    "id": "21030024",
+    "name": "华彩乐段",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21030024.webp"
+  },
+  "21030026": {
+    "id": "21030026",
+    "name": "林间的咏叹调",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21030026.webp"
+  },
+  "21030034": {
+    "id": "21030034",
+    "name": "穿击枪-26型",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21030034.webp"
+  },
+  "21030036": {
+    "id": "21030036",
+    "name": "光影双生",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21030036.webp"
+  },
+  "21030043": {
+    "id": "21030043",
+    "name": "远行者佩枪·洞察",
+    "kind": "武器",
+    "star": 3,
+    "icon": "icons/21030043.webp"
+  },
+  "21030044": {
+    "id": "21030044",
+    "name": "无眠烈火",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21030044.webp"
+  },
+  "21030045": {
+    "id": "21030045",
+    "name": "相位涟漪",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21030045.webp"
+  },
+  "21030046": {
+    "id": "21030046",
+    "name": "溢彩荧辉",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21030046.webp"
+  },
+  "21030053": {
+    "id": "21030053",
+    "name": "戍关佩枪·平云",
+    "kind": "武器",
+    "star": 3,
+    "icon": "icons/21030053.webp"
+  },
+  "21030056": {
+    "id": "21030056",
+    "name": "蜃影",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21030056.webp"
+  },
+  "21030064": {
+    "id": "21030064",
+    "name": "飞逝",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21030064.webp"
+  },
+  "21030066": {
+    "id": "21030066",
+    "name": "碎骨",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21030066.webp"
+  },
+  "21030074": {
+    "id": "21030074",
+    "name": "奔雷",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21030074.webp"
+  },
+  "21030076": {
+    "id": "21030076",
+    "name": "安魂",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21030076.webp"
+  },
+  "21030084": {
+    "id": "21030084",
+    "name": "悖论喷流",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21030084.webp"
+  },
+  "21030086": {
+    "id": "21030086",
+    "name": "喵呜",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21030086.webp"
+  },
+  "21030094": {
+    "id": "21030094",
+    "name": "叙别的罗曼史",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21030094.webp"
+  },
+  "21030104": {
+    "id": "21030104",
+    "name": "阳焰",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21030104.webp"
+  },
+  "21040013": {
+    "id": "21040013",
+    "name": "暗夜臂铠·夜芒",
+    "kind": "武器",
+    "star": 3,
+    "icon": "icons/21040013.webp"
+  },
+  "21040015": {
+    "id": "21040015",
+    "name": "擎渊怒涛",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21040015.webp"
+  },
+  "21040016": {
+    "id": "21040016",
+    "name": "诸方玄枢",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21040016.webp"
+  },
+  "21040023": {
+    "id": "21040023",
+    "name": "源能臂铠·测肆",
+    "kind": "武器",
+    "star": 3,
+    "icon": "icons/21040023.webp"
+  },
+  "21040024": {
+    "id": "21040024",
+    "name": "呼啸重音",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21040024.webp"
+  },
+  "21040026": {
+    "id": "21040026",
+    "name": "悲喜剧",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21040026.webp"
+  },
+  "21040034": {
+    "id": "21040034",
+    "name": "钢影拳-21丁型",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21040034.webp"
+  },
+  "21040036": {
+    "id": "21040036",
+    "name": "焰光裁定",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21040036.webp"
+  },
+  "21040043": {
+    "id": "21040043",
+    "name": "远行者臂铠·破障",
+    "kind": "武器",
+    "star": 3,
+    "icon": "icons/21040043.webp"
+  },
+  "21040044": {
+    "id": "21040044",
+    "name": "袍泽之固",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21040044.webp"
+  },
+  "21040045": {
+    "id": "21040045",
+    "name": "脉冲协臂",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21040045.webp"
+  },
+  "21040046": {
+    "id": "21040046",
+    "name": "万物持存的注释",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21040046.webp"
+  },
+  "21040053": {
+    "id": "21040053",
+    "name": "戍关臂铠·拔山",
+    "kind": "武器",
+    "star": 3,
+    "icon": "icons/21040053.webp"
+  },
+  "21040056": {
+    "id": "21040056",
+    "name": "白昼之脊",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21040056.webp"
+  },
+  "21040064": {
+    "id": "21040064",
+    "name": "骇行",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21040064.webp"
+  },
+  "21040066": {
+    "id": "21040066",
+    "name": "昭日译注",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21040066.webp"
+  },
+  "21040074": {
+    "id": "21040074",
+    "name": "金掌",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21040074.webp"
+  },
+  "21040084": {
+    "id": "21040084",
+    "name": "尘云旋臂",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21040084.webp"
+  },
+  "21040094": {
+    "id": "21040094",
+    "name": "酩酊的英雄志",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21040094.webp"
+  },
+  "21040104": {
+    "id": "21040104",
+    "name": "凌空",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21040104.webp"
+  },
+  "21050013": {
+    "id": "21050013",
+    "name": "暗夜矩阵·暝光",
+    "kind": "武器",
+    "star": 3,
+    "icon": "icons/21050013.webp"
+  },
+  "21050015": {
+    "id": "21050015",
+    "name": "漪澜浮录",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21050015.webp"
+  },
+  "21050016": {
+    "id": "21050016",
+    "name": "掣傀之手",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21050016.webp"
+  },
+  "21050017": {
+    "id": "21050017",
+    "name": "渊海回声",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21050017.webp"
+  },
+  "21050023": {
+    "id": "21050023",
+    "name": "源能音感仪·测五",
+    "kind": "武器",
+    "star": 3,
+    "icon": "icons/21050023.webp"
+  },
+  "21050024": {
+    "id": "21050024",
+    "name": "奇幻变奏",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21050024.webp"
+  },
+  "21050026": {
+    "id": "21050026",
+    "name": "琼枝冰绡",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21050026.webp"
+  },
+  "21050027": {
+    "id": "21050027",
+    "name": "大海的馈赠",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21050027.webp"
+  },
+  "21050034": {
+    "id": "21050034",
+    "name": "鸣动仪-25型",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21050034.webp"
+  },
+  "21050036": {
+    "id": "21050036",
+    "name": "星序协响",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21050036.webp"
+  },
+  "21050043": {
+    "id": "21050043",
+    "name": "远行者矩阵·探幽",
+    "kind": "武器",
+    "star": 3,
+    "icon": "icons/21050043.webp"
+  },
+  "21050044": {
+    "id": "21050044",
+    "name": "今州守望",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21050044.webp"
+  },
+  "21050045": {
+    "id": "21050045",
+    "name": "玻色星仪",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21050045.webp"
+  },
+  "21050046": {
+    "id": "21050046",
+    "name": "和光回唱",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21050046.webp"
+  },
+  "21050053": {
+    "id": "21050053",
+    "name": "戍关音感仪·留光",
+    "kind": "武器",
+    "star": 3,
+    "icon": "icons/21050053.webp"
+  },
+  "21050056": {
+    "id": "21050056",
+    "name": "海的呢喃",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21050056.webp"
+  },
+  "21050064": {
+    "id": "21050064",
+    "name": "异度",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21050064.webp"
+  },
+  "21050066": {
+    "id": "21050066",
+    "name": "幽冥的忘忧章",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21050066.webp"
+  },
+  "21050074": {
+    "id": "21050074",
+    "name": "清音",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21050074.webp"
+  },
+  "21050076": {
+    "id": "21050076",
+    "name": "赝作的矮星",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21050076.webp"
+  },
+  "21050084": {
+    "id": "21050084",
+    "name": "核熔星盘",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21050084.webp"
+  },
+  "21050086": {
+    "id": "21050086",
+    "name": "存帧",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21050086.webp"
+  },
+  "21050094": {
+    "id": "21050094",
+    "name": "虚饰的华尔兹",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21050094.webp"
+  },
+  "21050096": {
+    "id": "21050096",
+    "name": "栖霞饮露",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21050096.webp"
+  },
+  "21050104": {
+    "id": "21050104",
+    "name": "曜光",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/21050104.webp"
+  },
+  "21050116": {
+    "id": "21050116",
+    "name": "玉阙玄华",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21050116.webp"
+  },
+  "21050126": {
+    "id": "21050126",
+    "name": "魇欲",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/21050126.webp"
+  },
+  "80080001": {
+    "id": "80080001",
+    "name": "投影·心之锚",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/80080001.webp"
+  },
+  "80080002": {
+    "id": "80080002",
+    "name": "投影·心象长刃",
+    "kind": "武器",
+    "star": 3,
+    "icon": "icons/80080002.webp"
+  },
+  "80080003": {
+    "id": "80080003",
+    "name": "投影·心象迅刀",
+    "kind": "武器",
+    "star": 3,
+    "icon": "icons/80080003.webp"
+  },
+  "80080004": {
+    "id": "80080004",
+    "name": "投影·心象佩枪",
+    "kind": "武器",
+    "star": 3,
+    "icon": "icons/80080004.webp"
+  },
+  "80080005": {
+    "id": "80080005",
+    "name": "投影·心象臂铠",
+    "kind": "武器",
+    "star": 3,
+    "icon": "icons/80080005.webp"
+  },
+  "80080006": {
+    "id": "80080006",
+    "name": "投影·心象音感仪",
+    "kind": "武器",
+    "star": 3,
+    "icon": "icons/80080006.webp"
+  },
+  "80080007": {
+    "id": "80080007",
+    "name": "投影·桃夭灼灼",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/80080007.webp"
+  },
+  "80080008": {
+    "id": "80080008",
+    "name": "投影·大海的馈赠",
+    "kind": "武器",
+    "star": 4,
+    "icon": "icons/80080008.webp"
+  },
+  "80080009": {
+    "id": "80080009",
+    "name": "投影·千技成锋",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/80080009.webp"
+  },
+  "80080010": {
+    "id": "80080010",
+    "name": "投影·不复往昔",
+    "kind": "武器",
+    "star": 5,
+    "icon": "icons/80080010.webp"
+  }
+}

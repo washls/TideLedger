@@ -1,0 +1,60 @@
+# Local builds, history and optional desktop tests
+node_modules/
+_work/
+app/
+release/
+archive/
+dist/
+out/
+qa-*/
+docs/reports/
+docs/测试报告.md
+docs/开源项目同步调研.md
+docs/DESIGN.md
+
+# Local ledger, exports and browser state
+data/
+profile/
+Profiles/
+Partitions/
+backups/
+dumps/
+Local Storage/
+Session Storage/
+IndexedDB/
+Network/
+Cookies*
+Local State
+*.sqlite*
+*.db*
+*.log
+*.csv
+*.har
+*.dmp
+*.zip
+*.7z
+*.exe
+*.asar
+潮迹-*.json
+潮迹-*.png
+
+# Credentials and machine-local configuration
+.env
+.env.*
+.npmrc
+*.key
+*.pem
+*.pfx
+*.p12
+*.jks
+*.keystore
+*.dpapi
+*.apk
+*.aab
+*.idsig
+android/local.properties
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

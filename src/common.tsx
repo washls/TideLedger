@@ -1,0 +1,230 @@
+import React, { useEffect, useRef } from 'react'
+import { X, UserRound, Swords, ChevronRight, ArrowUpRight } from 'lucide-react'
+import * as echarts from 'echarts/core'
+import { BarChart, LineChart } from 'echarts/charts'
+import { TooltipComponent, GridComponent, LegendComponent, MarkLineComponent } from 'echarts/components'
+import { CanvasRenderer } from 'echarts/renderers'
+import catalog from '../assets/catalog.json'
+import { type Row, analyze } from './stats'
+import { type Catalog, label, githubProfile } from './model'
+echarts.use([
+  BarChart,
+  LineChart,
+  TooltipComponent,
+  GridComponent,
+  LegendComponent,
+  MarkLineComponent,
+  CanvasRenderer,
+])
+export const cat: Catalog = catalog as Catalog
+export type Data = ReturnType<typeof analyze>
+export const num = (n: number) => n.toLocaleString('en-US')
+export const dec = (n: number | null) => (n == null ? '暂无' : n.toFixed(1))
+export const percent = (n: number | null) => (n == null ? '暂无' : n.toFixed(1) + '%')
+export const bound = (r: Row) => (r.known ? '' : '≥') + r.interval
+export const cash = (r: Row) => (r.full ? '' : '≥') + r.cost
+export const day = (v: string) => v.slice(0, 10).replaceAll('-', '.')
+export const shortDate = (v: string) => v.slice(5, 10).replace('-', '/')
+export const colors = ['#e6c58e', '#88cacf', '#b7a0d8']
+export function GithubLink() {
+  return (
+    <a className="github-link" href={githubProfile} rel="noreferrer" title="打开作者的 GitHub 主页">
+      {githubProfile.slice('https://'.length)}
+      <ArrowUpRight size={14} aria-hidden="true" />
+    </a>
+  )
+}
+export function Avatar({ id, large = false }: { id: string; large?: boolean }) {
+  const item = cat[id]
+  return (
+    <span className={'avatar' + (large ? ' big' : '')}>
+      {item?.icon ? (
+        <img loading="lazy" src={'assets/' + item.icon} alt="" />
+      ) : item?.kind === '武器' ? (
+        <Swords />
+      ) : (
+        <UserRound />
+      )}
+    </span>
+  )
+}
+export function Badge({ r }: { r: Row }) {
+  return r.outcome ? (
+    <span className={'badge ' + (r.outcome === '歪' ? 'bad' : r.outcome === '小保底' ? 'good' : '')}>
+      {r.outcome}
+    </span>
+  ) : null
+}
+export function Chart({
+  x,
+  series,
+  y = '次',
+  dual = false,
+  height = 234,
+  line,
+  axis = '',
+}: {
+  x: (string | number)[]
+  series: any[]
+  y?: string
+  dual?: boolean
+  height?: number
+  line?: number
+  axis?: string
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const day = document.documentElement.dataset.theme === 'day'
+  useEffect(() => {
+    const chart = echarts.init(ref.current!, undefined, { renderer: 'canvas' })
+    const model = {
+      type: 'value',
+      nameTextStyle: { color: day ? '#596675' : '#a7afba' },
+      axisLabel: { color: day ? '#566374' : '#9ca5b1' },
+      splitLine: { lineStyle: { color: day ? '#e5e8eb' : '#ffffff12' } },
+      minInterval: y === '%' ? undefined : 1,
+    }
+    const option = {
+      animationDuration: 260,
+      color: day ? ['#996418', '#007479', '#755597'] : colors,
+      textStyle: { fontFamily: 'Microsoft YaHei UI, sans-serif' },
+      tooltip: {
+        trigger: 'axis',
+        renderMode: 'richText',
+        backgroundColor: day ? '#ffffff' : '#272d36',
+        borderColor: day ? '#ccd2d6' : '#505765',
+        textStyle: { color: day ? '#243341' : '#f1f2ef' },
+        confine: true,
+      },
+      legend: {
+        show: series.length > 1,
+        top: 0,
+        right: 5,
+        itemHeight: 7,
+        itemWidth: 13,
+        textStyle: { color: day ? '#344656' : '#bdc4cd' },
+      },
+      grid: { top: series.length > 1 ? 48 : 32, bottom: 29, left: 43, right: dual ? 42 : 20 },
+      xAxis: {
+        type: 'category',
+        data: x,
+        boundaryGap: series.some((s) => s.type === 'bar'),
+        axisLabel: {
+          color: day ? '#52606d' : '#acb3bf',
+          hideOverlap: true,
+          showMinLabel: true,
+          showMaxLabel: true,
+          formatter: '{value}' + axis,
+        },
+        axisLine: { lineStyle: { color: day ? '#c8cfd4' : '#454952' } },
+        axisTick: { show: false },
+      },
+      yAxis: [
+        { ...model, name: y, max: y === '%' ? 100 : undefined },
+        ...(dual ? [{ ...model, splitLine: { show: false } }] : []),
+      ],
+      series: series.map((s, i) => ({
+        barMaxWidth: 18,
+        symbolSize: 4,
+        showSymbol: false,
+        lineStyle: { width: 2 },
+        ...s,
+        ...(i === 0 && line !== undefined
+          ? {
+              markLine: {
+                silent: true,
+                symbol: 'none',
+                label: { show: false },
+                lineStyle: { color: day ? '#815721' : '#e9dbbe' },
+                data: [{ xAxis: line }],
+              },
+            }
+          : {}),
+      })),
+    }
+    chart.setOption(option)
+    const obs = new ResizeObserver(() => chart.resize())
+    obs.observe(ref.current!)
+    return () => {
+      obs.disconnect()
+      chart.dispose()
+    }
+  }, [day, JSON.stringify({ x, series, y, dual, line, axis })])
+  return <div className="plot" data-chart-theme={day ? 'day' : 'night'} style={{ height }} ref={ref} />
+}
+export function Modal({
+  title,
+  close,
+  children,
+  side = false,
+}: {
+  title: string
+  close: () => void
+  children: React.ReactNode
+  side?: boolean
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const el = ref.current!
+    el.showModal()
+    return () => el.close()
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      aria-label={title}
+      className={side ? 'drawer' : ''}
+      onCancel={(e) => {
+        e.preventDefault()
+        close()
+      }}
+      onClick={(e) => {
+        if (e.target === ref.current) close()
+      }}
+    >
+      <div className="modalInner">
+        <div className="modalTitle">
+          <h2>{title}</h2>
+          <button className="ghost icon" aria-label="关闭" onClick={close}>
+            <X size={19} />
+          </button>
+        </div>
+        {children}
+      </div>
+    </dialog>
+  )
+}
+export const Nothing = ({ text = '暂无符合条件的记录' }: { text?: string }) => (
+  <div className="nothing">{text}</div>
+)
+export function GoldLine({ r, open, full = false }: { r: Row; open: (r: Row) => void; full?: boolean }) {
+  return (
+    <button className="goldline" onClick={() => open(r)}>
+      <Avatar id={r.id} />
+      <div className="grow">
+        <div className="rowname">
+          {r.name} <Badge r={r} />
+        </div>
+        <small>
+          {label(r.k)}　{full ? day(r.time) : shortDate(r.time)}
+        </small>
+      </div>
+      <b>
+        {bound(r)} <small>抽</small>
+      </b>
+      <ChevronRight size={15} />
+    </button>
+  )
+}
+export function Kpis({ values }: { values: [string, React.ReactNode, string?][] }) {
+  return (
+    <div className="kpis">
+      {values.map(([title, n, note]) => (
+        <div key={title}>
+          <small>{title}</small>
+          <strong>{n}</strong>
+          {note && <small>{note}</small>}
+        </div>
+      ))}
+    </div>
+  )
+}

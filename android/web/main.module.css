@@ -1,0 +1,504 @@
+.phone {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  --gap: 12px;
+  font-family: Roboto, 'Noto Sans SC', 'Microsoft YaHei UI', sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+.phone main {
+  scrollbar-gutter: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+}
+.phone button {
+  touch-action: manipulation;
+  min-height: 44px;
+}
+.phone input:not([type='checkbox']),
+.phone select {
+  min-width: 0;
+  min-height: 44px;
+  font-size: 15px;
+}
+.phone h1,
+.phone h2 {
+  letter-spacing: 0.02em;
+}
+.phone h1 {
+  font-size: 22px;
+}
+.phone h2 {
+  font-size: 16px;
+}
+.phone small {
+  line-height: 1.5;
+}
+.top,
+.heading,
+.dock,
+.busy {
+  display: flex;
+  align-items: center;
+}
+.top,
+.dock {
+  flex: none;
+  background: var(--panel);
+}
+.top {
+  height: 58px;
+  padding: 0 7px 0 14px;
+  border-bottom: 1px solid var(--edge);
+}
+.top b {
+  margin: 0 6px;
+  font:
+    700 21px/1.2 'Noto Serif SC',
+    'SimSun',
+    serif;
+  color: var(--gold);
+  white-space: nowrap;
+}
+.top img {
+  flex-shrink: 0;
+  border-radius: 9px;
+}
+.top button {
+  padding: 0 8px;
+  min-width: 42px;
+}
+.top :global(.text) svg {
+  height: 19px;
+  width: 19px;
+  color: var(--muted);
+}
+.top .profile {
+  margin-left: auto;
+  max-width: 48%;
+  font-size: 13px;
+  gap: 5px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 1.25;
+  border: none;
+  background: none;
+  color: var(--gold);
+}
+.profile svg {
+  flex-shrink: 0;
+}
+.dock {
+  padding: 4px 4px max(4px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--edge);
+  justify-content: space-around;
+}
+.dock button {
+  flex-direction: column;
+  flex: 1;
+  font-size: 12px;
+  gap: 2px;
+  height: 55px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  position: relative;
+}
+.dock button[aria-current] {
+  color: var(--gold);
+  font-weight: 600;
+}
+.dock button[aria-current]::before {
+  content: '';
+  width: 27px;
+  height: 2px;
+  position: absolute;
+  top: -5px;
+  background: currentColor;
+}
+.content {
+  padding: 14px 14px 28px;
+  max-width: 940px;
+  margin: auto;
+  min-width: 0;
+}
+.heading {
+  justify-content: space-between;
+  min-height: 43px;
+  margin-bottom: 10px;
+}
+
+.heading button {
+  padding: 6px 12px;
+}
+.welcome {
+  display: grid;
+  gap: 12px;
+  max-width: 450px;
+  margin: auto;
+}
+.welcome button {
+  min-height: 50px;
+  font-size: 16px;
+}
+.welcome small {
+  padding: 4px 8px;
+  font-size: 13px;
+  line-height: 1.8;
+}
+.cover {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--panel);
+  height: clamp(200px, 38vh, 360px);
+  display: flex;
+  align-items: flex-end;
+  padding: 23px 17px;
+  margin: 4px 0 9px;
+}
+.cover img {
+  position: absolute;
+  right: -27%;
+  top: -6%;
+  width: 114%;
+  height: auto;
+}
+.cover div {
+  position: relative;
+}
+.cover::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, var(--panel) 0%, transparent 83%);
+  z-index: 1;
+}
+.cover > div {
+  z-index: 2;
+}
+.cover small {
+  padding: 0;
+  color: var(--gold);
+  letter-spacing: 0.2em;
+  font-size: 11px;
+}
+.cover h1 {
+  font:
+    700 31px/1.5 'Noto Serif SC',
+    'SimSun',
+    serif;
+  margin: 4px 0 10px;
+}
+.cover p {
+  font-size: 14px;
+  margin: 0;
+  color: var(--text);
+  line-height: 1.9;
+}
+.busy {
+  background: var(--tint);
+  color: var(--gold);
+  padding: 0 16px;
+  justify-content: space-between;
+}
+.toast {
+  position: fixed;
+  bottom: 80px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--text);
+  color: var(--ground);
+  border-radius: 7px;
+  padding: 12px;
+  max-width: 90%;
+  white-space: nowrap;
+}
+.copy,
+.menu p {
+  white-space: pre-wrap;
+  line-height: 1.9;
+  margin: 10px 0;
+}
+.menu {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 15px;
+}
+.menu button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.about {
+  text-wrap: balance;
+  margin-top: 4px;
+  border-top: 1px solid var(--edge);
+}
+.about > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: 6px;
+  font-size: 12px;
+}
+@media (max-width: 350px) {
+  .about .appName {
+    display: none;
+  }
+}
+.about :global(.github-link) {
+  min-height: 44px;
+  touch-action: manipulation;
+}
+.menu label {
+  padding: 8px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.menu input:not([type='checkbox']) {
+  width: 100%;
+}
+.menu input[type='checkbox'] {
+  height: 20px;
+  width: 20px;
+  accent-color: var(--gold);
+}
+.phone :global(.modalInner) {
+  padding: 15px 17px 24px;
+}
+.phone :global(.modalTitle) {
+  margin-bottom: 8px;
+}
+.phone :global(.panel),
+.phone :global(.planGrid) > div {
+  min-width: 0;
+}
+.phone :global(.kpis) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 13px 0;
+  row-gap: 13px;
+}
+.phone :global(.kpis) > div {
+  padding: 0 8px;
+}
+.phone :global(.kpis) strong {
+  font-size: clamp(16px, 5vw, 22px);
+  overflow-wrap: anywhere;
+}
+.phone :global(.kpis) small {
+  font-size: 11px;
+}
+.phone :global(.grid) {
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(152px, 1fr));
+}
+.phone :global(.card) {
+  max-width: 260px;
+}
+.phone :global(.barrow) {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  gap: 5px;
+}
+.phone :global(.barrow) > strong {
+  width: auto;
+}
+.phone :global(.barrow) > :global(.grow) {
+  grid-column: 2/4;
+  grid-row: 2;
+}
+.phone :global(.barrow) > :global(.avatar) {
+  grid-row: 1/3;
+  width: 32px;
+  height: 32px;
+}
+.phone :global(.result) {
+  scroll-margin-top: 8px;
+}
+.phone :global(.drawer) {
+  height: 100%;
+  max-height: 100%;
+}
+.phone :global(.pages) {
+  gap: 9px;
+}
+@media (max-width: 700px) {
+  .phone :global(.planGrid),
+  .phone :global(.analysisGrid),
+  .phone :global(.dashboard) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .phone :global(.panel) {
+    padding: 13px;
+  }
+  .phone :global(.pool),
+  .phone :global(.goldline) {
+    gap: 10px;
+    padding: 13px 0;
+  }
+  .phone :global(.pool) :global(.avatar) {
+    width: 42px;
+    height: 42px;
+  }
+  .phone :global(.pool) :global(.flex) {
+    gap: 5px;
+    flex-wrap: wrap;
+    line-height: 1.42;
+  }
+  .phone :global(.pool) small {
+    font-size: 11px;
+  }
+  .phone :global(.pool) strong {
+    font-size: 14px;
+  }
+  .phone :global(.pool) b {
+    font-size: 16px;
+  }
+  .phone :global(.grid) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .phone :global(.card) {
+    padding: 0;
+    max-width: none;
+  }
+  .phone :global(.caption) {
+    padding: 44px 7px 7px;
+  }
+  .phone :global(.caption) strong {
+    font-size: 13px;
+  }
+  .phone :global(.caption) small {
+    font-size: 10px;
+    display: block;
+  }
+  .phone :global(.caption) b {
+    font-size: 12px;
+  }
+  .phone :global(.over) {
+    padding: 7px;
+    flex-wrap: wrap;
+    font-size: 10px;
+  }
+  .phone :global(.badge) {
+    font-size: 10px;
+    padding: 0 5px;
+  }
+  .phone :global(.toolbar) {
+    gap: 7px;
+    font-size: 12px;
+  }
+  .phone :global(.toolbar) select {
+    flex: 1 1 24%;
+    padding: 0 6px;
+    max-width: 100%;
+  }
+  .phone :global(.toolbar) :global(.search) {
+    width: 100%;
+  }
+  .phone :global(.toolbar) input[type='date'] {
+    width: 33%;
+    padding: 0 3px;
+    font-size: 12px;
+  }
+  .phone :global(.toolbar) + :global(.paneltop) {
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .phone :global(.toolbar) + :global(.paneltop) > strong {
+    width: 100%;
+    font-size: 13px;
+  }
+  .phone :global(.seg) button,
+  .phone :global(.presets) button,
+  .phone :global(.toolbar) + :global(.paneltop) > button {
+    padding: 5px 8px;
+    gap: 3px;
+    font-size: 13px;
+  }
+  .phone :global(.toolbar) + :global(.paneltop) button svg {
+    display: none;
+  }
+  .phone :global(.resultNum) strong {
+    font-size: 32px;
+  }
+  .phone :global(.resultNum) span {
+    font-size: 12px;
+  }
+  .phone :global(.panel) :global(.kpis) strong,
+  .phone :global(.drawer) :global(.kpis) strong {
+    font-size: 15px;
+  }
+  .phone :global(.facts),
+  .phone :global(.forecast) {
+    font-size: 12px;
+  }
+  .phone :global(.forecast) {
+    gap: 2px;
+    flex-wrap: wrap;
+  }
+  .phone th,
+  .phone td {
+    font-size: 12px;
+    padding: 11px 6px;
+  }
+  .phone :global(.paneltop) small {
+    max-width: 65%;
+    text-align: right;
+    font-size: 11px;
+  }
+}
+@media (max-width: 360px) {
+  .content {
+    padding: 10px 9px 23px;
+  }
+  .phone :global(.toolbar) input[type='date'] {
+    width: 30%;
+  }
+  .phone :global(.toolbar) select {
+    font-size: 13px;
+  }
+  .phone :global(.panel) {
+    padding: 10px;
+  }
+  .phone :global(.seg) button {
+    padding-inline: 6px;
+  }
+  .phone :global(.kpis) > div {
+    padding: 0 5px;
+  }
+  .top b {
+    font-size: 18px;
+  }
+}
+@media (min-width: 701px) {
+  .phone :global(.dashboard),
+  .phone :global(.analysisGrid) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .phone :global(.planGrid) {
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+  .phone :global(.toolbar) :global(.search) {
+    flex: 1 1 35%;
+  }
+  .phone :global(.toolbar) input[type='date'] {
+    flex: 1 0 32%;
+    max-width: 43%;
+  }
+  .phone :global(.grid) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .phone :global(.pool) {
+    gap: 10px;
+  }
+  .phone :global(.pool) :global(.flex) {
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+}

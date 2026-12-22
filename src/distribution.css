@@ -1,0 +1,305 @@
+.pull-dist {
+  --dist-aqua: #85d9ce;
+  --dist-area: #59c8c3;
+  --dist-high: #ffdf9e;
+  --dist-weak: #bb9a69;
+  --dist-portrait: #524633;
+  min-width: 0;
+}
+[data-theme='day'] .pull-dist {
+  --dist-aqua: #097d7a;
+  --dist-area: #3ba69f;
+  --dist-high: #8b5c0c;
+  --dist-weak: #a5752f;
+  --dist-portrait: #e6cfb2;
+}
+.pull-heading,
+.pull-heading span,
+.pull-stat,
+.pull-pages {
+  display: flex;
+  align-items: center;
+}
+.pull-heading {
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+.pull-heading span {
+  white-space: nowrap;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.pull-heading i,
+.pull-stat i {
+  height: 12px;
+  width: 1px;
+  background: var(--edge);
+  margin: 0 4px;
+}
+.pull-heading b,
+.pull-total b {
+  font-size: 14px;
+  color: var(--text);
+  font-weight: 600;
+}
+.pull-body {
+  min-width: 0;
+  user-select: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+}
+.pull-history {
+  width: 100%;
+  max-width: 495px;
+  margin: auto;
+}
+.pull-history svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  touch-action: pan-y;
+  cursor: crosshair;
+  stroke-width: 1;
+}
+.pull-history svg text {
+  font-size: 12.5px;
+  font-weight: 400;
+  fill: var(--muted);
+  font-family: 'Segoe UI', 'Noto Sans SC', 'Microsoft YaHei UI', sans-serif;
+}
+.pull-history svg .point-name {
+  font-size: 14px;
+  font-weight: 600;
+  fill: var(--text);
+}
+.pull-history svg .point-value {
+  font-size: 13.5px;
+  font-weight: 600;
+  fill: var(--gold);
+}
+.pull-hint {
+  cursor: pointer;
+}
+.pull-stat {
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  min-height: 44px;
+  padding: 2px 0;
+  border-bottom: 1px solid var(--edge);
+  color: var(--muted);
+  font-size: 13px;
+}
+.pull-stat strong {
+  font-weight: 600;
+  color: var(--gold);
+  font-size: 14px;
+}
+.pull-stat b {
+  margin-left: auto;
+  color: var(--dist-aqua);
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.pull-bands {
+  min-width: 0;
+  container-type: inline-size;
+}
+.pull-band {
+  position: relative;
+}
+.pull-band + .pull-band {
+  border-top: 1px solid var(--line);
+}
+.pull-row {
+  display: grid;
+  grid-template-columns: 43px minmax(0, 1fr) minmax(29px, max-content);
+  align-items: center;
+  gap: 6px;
+  min-height: 59px;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.pull-total {
+  font-size: 12px;
+  text-align: right;
+}
+.pull-people {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-items: center;
+}
+.pull-dist .pull-people .pull-person {
+  display: flex;
+  flex-direction: column;
+  min-height: 56px;
+  justify-content: center;
+  align-items: center;
+  font-size: 11.5px;
+  line-height: 1.15;
+  gap: 3px;
+  font-weight: 500;
+  color: var(--text);
+  background: none;
+  padding: 0;
+  border: 0;
+  touch-action: manipulation;
+}
+.pull-face {
+  width: 32px;
+  height: 32px;
+  width: min(35px, 9.75cqw);
+  height: min(35px, 9.75cqw);
+  max-width: 94%;
+  display: grid;
+  place-items: center;
+  background: var(--dist-portrait);
+  border: 1px solid var(--dist-weak);
+  border-radius: 50%;
+  object-fit: cover;
+}
+.pull-person[aria-pressed='true'] .pull-face {
+  outline: 1.6px solid var(--dist-high);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 4px var(--tint);
+}
+.pull-dist .pull-people .pull-person[aria-pressed='true'],
+.pull-band.is-current .pull-row > span:first-child,
+.pull-band.is-current .pull-total b {
+  font-weight: 650;
+  color: var(--gold);
+}
+.pull-band.is-current::before {
+  content: '';
+  position: absolute;
+  left: -13px;
+  top: 13px;
+  bottom: 13px;
+  width: 3px;
+  background: var(--gold);
+  border-radius: 0 3px 3px 0;
+}
+.pull-pages {
+  justify-content: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1;
+}
+.pull-pages button.text {
+  width: 44px;
+  height: 36px;
+  touch-action: manipulation;
+}
+@media (hover: hover) {
+  .pull-person[aria-pressed='false']:hover .pull-face {
+    outline: 1px solid var(--dist-high);
+    outline-offset: 1px;
+  }
+}
+@container (max-width:328px) {
+  .pull-row {
+    grid-template-columns: 41px minmax(0, 1fr) minmax(29px, max-content);
+    gap: 5px;
+    min-height: 56px;
+    font-size: 12px;
+  }
+  .pull-face {
+    width: 9.55cqw;
+    height: 9.55cqw;
+  }
+  .pull-dist .pull-people .pull-person {
+    font-size: 11px;
+    min-height: 54px;
+  }
+}
+@media (max-width: 700px) {
+  .analysisGrid .panel.pull-dist {
+    padding: 14px 13px 5px;
+  }
+  .pull-stat {
+    min-height: 43px;
+  }
+}
+@media (max-width: 360px) {
+  .pull-heading span,
+  .pull-stat span {
+    font-size: 11px;
+  }
+  .pull-stat {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .pull-stat b {
+    font-size: 19px;
+  }
+  .pull-stat strong,
+  .pull-heading b {
+    font-size: 13px;
+  }
+  .pull-row {
+    grid-template-columns: 36px minmax(0, 1fr) minmax(25px, max-content);
+    font-size: 11px;
+    gap: 4px;
+  }
+  .pull-face {
+    width: 25px;
+    height: 25px;
+  }
+  .pull-total,
+  .pull-total b {
+    font-size: 11px;
+  }
+}
+@media (min-width: 701px) {
+  .pull-body {
+    grid-template-columns: minmax(0, 1.07fr) minmax(292px, 1fr);
+    gap: 34px;
+  }
+  .pull-bands {
+    padding-left: 0;
+  }
+  .pull-band.is-current::before {
+    left: -10px;
+  }
+  .pull-stat {
+    border: 0;
+  }
+  .analysisGrid .panel {
+    min-width: 0;
+  }
+  .analysisGrid > .pull-dist {
+    grid-column: 1/-1;
+  }
+  .analysisGrid > .panel:last-child {
+    grid-column: 1/-1;
+  }
+}
+@media (min-width: 1020px) and (max-width: 1179px) {
+  .analysisGrid.analysisGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .analysisGrid > .panel:last-child {
+    grid-column: auto;
+  }
+}
+@media (min-width: 1180px) {
+  .analysisGrid.analysisGrid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .analysisGrid > .pull-dist {
+    grid-column: span 4;
+  }
+  .analysisGrid > .panel:nth-child(2) {
+    grid-column: span 2;
+  }
+  .analysisGrid > .panel:nth-child(3),
+  .analysisGrid > .panel:last-child {
+    grid-column: span 3;
+  }
+}
