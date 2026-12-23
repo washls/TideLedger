@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
+import { version as appVersion } from '../../package.json'
 import {
   LayoutDashboard,
   BookOpen,
@@ -8,9 +9,12 @@ import {
   Moon,
   Sun,
   CloudDownload,
+  RefreshCw,
+  Link,
   FolderOpen,
   Users,
   ChevronRight,
+  ChevronDown,
   Check,
   Download,
   ImageDown,
@@ -20,12 +24,17 @@ import {
 } from 'lucide-react'
 import { initial, Notice, label, csv, type Plan, type Archive } from '../../src/model'
 import { analyze, sample, type Row } from '../../src/stats'
-import { cat, Modal, num, GithubLink } from '../../src/common'
+import { Modal, num, GithubLink } from '../../src/common'
 import { Home, Gallery, Detail } from '../../src/records'
 import { Analysis, Planner } from '../../src/analysis'
 import { drawReport } from '../../src/report'
 import { parseFile, combine, loadLedger, type Ledger } from './store'
 import { fetchBook } from './native'
+import { RecordPaste } from '../../src/RecordPaste'
+import { Cover } from '../../src/Cover'
+import { offlineCatalog, setupMaterials, updateMaterials, useMaterials } from '../../src/materialRuntime'
+import { MaterialEntry, MaterialNotice, MaterialPanel, MaterialSwitch } from '../../src/MaterialPanel'
+import { changeTheme } from '../../src/appearance'
 import '../../src/style.css'
 import s from './main.module.css'
 
@@ -35,7 +44,44 @@ const mask = (id: string) => id.slice(0, 2) + '••••' + id.slice(-3)
 const demoPlan = { ...initial, star: 12750, chars: 10, weps: 5 }
 const native = window.Tide
 const root = createRoot(document.getElementById('root')!)
+let materialSerial=0
+const replies=new Map<number,(result:string|null)=>void>()
+window.materialReply=(id,result)=>replies.get(id)?.(result)
+setupMaterials((op,key,value='')=>new Promise<string>((resolve,reject)=>{
+ const id=++materialSerial
+ const timer=setTimeout(()=>window.materialReply(id,null),45000)
+ replies.set(id,result=>{
+  clearTimeout(timer)
+  replies.delete(id)
+  if(result==null)reject(Error('素材操作失败'))
+  else resolve(result)
+ })
+ try{native.material(id,op,key,value)}catch{window.materialReply(id,null)}
+}))
+
 function App({ start }: { start: Ledger }) {
+  const [optionsOpen, setOptionsOpen] = useState(false)
+  const syncArea = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!optionsOpen) return
+    const outside = (event: Event) => {
+      if (!syncArea.current?.contains(event.target as Node)) setOptionsOpen(false)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOptionsOpen(false)
+        syncArea.current?.querySelector<HTMLButtonElement>('[aria-expanded]')?.focus()
+      }
+    }
+    document.addEventListener('pointerdown', outside, true)
+    document.addEventListener('focusin', outside, true)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', outside, true)
+      document.removeEventListener('focusin', outside, true)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [optionsOpen])
   const [state, set] = useState(start),
     [page, P] = useState(0),
     [demo, D] = useState(false),
@@ -50,15 +96,18 @@ function App({ start }: { start: Ledger }) {
     [uidVisible, V] = useState(false),
     [alias, A] = useState('')
   const current = state.accounts.find((a) => a.book.uid === state.active)
-  const preview = useMemo(() => sample(cat), [])
+  const {library}=useMaterials()
+  const preview = useMemo(() => sample(offlineCatalog), [])
   const book = demo ? preview : current?.book,
     plan = demo ? simPlan : (book?.plan ?? state.plan)
-  const data = useMemo(() => (book ? analyze(book, cat) : undefined), [book?.draws, book?.complete])
+  const data = useMemo(() => (book ? analyze(book, library.catalog) : undefined), [book?.draws, book?.complete,library])
   const main = useRef<HTMLElement>(null),
     request = useRef<AbortController | null>(null),
     expected = useRef('')
   const title = demo ? '演示档案' : current?.alias || (current ? mask(current.book.uid) : '本地档案')
   const [error, E] = useState('')
+  const [upgrade, setUpdate] = useState({stage:'idle', label:''})
+  const checking = ['working','checking'].includes(upgrade.stage)
   function toast(text: string) {
     notify(text)
   }
@@ -88,6 +137,7 @@ function App({ start }: { start: Ledger }) {
     else commit({ ...state, plan: p })
   }
   function close() {
+    setOptionsOpen(false)
     R(undefined)
     M('')
     F(undefined)
@@ -129,6 +179,7 @@ function App({ start }: { start: Ledger }) {
     close()
     expected.current = other ? '' : state.active
     B('正在检查云鸣潮登录状态')
+    if (state.syncMaterials!==false) void updateMaterials('auto')
     native.openCloud()
   }
   function cancel() {
@@ -137,42 +188,47 @@ function App({ start }: { start: Ledger }) {
     native.cancel()
     B('')
   }
+  async function readHistory(value: string, uid: string) {
+    if (request.current) return
+    const controller = new AbortController()
+    request.current = controller
+    B('正在同步 · 0 / 13')
+    try {
+      const result = await fetchBook(
+        value,
+        uid,
+        (n) => {
+          if (!controller.signal.aborted) B('正在同步 · ' + n + ' / 13')
+        },
+        controller.signal,
+      )
+      if (controller.signal.aborted) return
+      merge(
+        result.book,
+        '\n' +
+          (13 - result.failed.length) +
+          ' / 13 池查询成功' +
+          (result.failed.length ? '，未刷新 ' + result.failed.join('、') : '') +
+          '\n\n' +
+          result.counts
+            .map((n, i) => label(String(i + 1)) + '　' + (n === null ? '未刷新' : n + ' 抽'))
+            .join('\n'),
+      )
+    } catch (e) {
+      if (!controller.signal.aborted) fail(e)
+    } finally {
+      if (request.current === controller) {
+        B('')
+        request.current = null
+      }
+    }
+  }
   async function event(kind: string, value: string) {
     try {
-      if (kind === 'history') {
-        if (!busy || request.current) return
-        const controller = new AbortController()
-        request.current = controller
-        B('正在同步 · 0 / 13')
-        try {
-          const result = await fetchBook(
-            value,
-            expected.current,
-            (n) => {
-              if (!controller.signal.aborted) B('正在同步 · ' + n + ' / 13')
-            },
-            controller.signal,
-          )
-          if (controller.signal.aborted) return
-          merge(
-            result.book,
-            '\n' +
-              (13 - result.failed.length) +
-              ' / 13 池查询成功' +
-              (result.failed.length ? '，未刷新 ' + result.failed.join('、') : '') +
-              '\n\n' +
-              result.counts
-                .map((n, i) => label(String(i + 1)) + '　' + (n === null ? '未刷新' : n + ' 抽'))
-                .join('\n'),
-          )
-        } catch (e) {
-          if (!controller.signal.aborted) fail(e)
-        } finally {
-          if (request.current === controller) {
-            B('')
-            request.current = null
-          }
-        }
+      if (kind.startsWith('update:')) {
+        setUpdate({ stage: kind.slice(7), label: value })
+      } else if (kind === 'history') {
+        if (busy) await readHistory(value, expected.current)
       } else if (kind === 'file') {
         const file = parseFile(value)
         close()
@@ -194,6 +250,12 @@ function App({ start }: { start: Ledger }) {
   }
   window.mobileEvent = event
   window.tideBack = () => {
+    if (optionsOpen) { setOptionsOpen(false); return }
+    const cover = document.querySelector('.cover-picker')?.closest('dialog')
+    if (cover) {
+      cover.dispatchEvent(new Event('cancel', { cancelable: true }))
+      return
+    }
     if (busy) {
       if (!busy.includes('清除')) cancel()
     } else if (row || panel || error) close()
@@ -208,6 +270,7 @@ function App({ start }: { start: Ledger }) {
       fail(e)
     }
   }
+  const paste = () => M('粘贴记录链接')
   const pick = () => {
     close()
     native.pick()
@@ -216,7 +279,8 @@ function App({ start }: { start: Ledger }) {
     A(current?.alias ?? '')
     M('数据管理')
   }
-  const toggle = () => commit({ ...state, day: !state.day })
+  const toggle = () => changeTheme(() => commit({ ...state, day: !state.day }))
+  const materialSwitch=<MaterialSwitch enabled={state.syncMaterials!==false} disabled={!!busy} onChange={enabled=>commit({...state,syncMaterials:enabled})}/>
   const welcome = !data && page !== 3
   const edit = !!current && !demo
   return (
@@ -254,7 +318,8 @@ function App({ start }: { start: Ledger }) {
           {welcome ? (
             <div className={s.welcome}>
               <div className={s.cover}>
-                <img src="assets/portraits/1108.webp" alt="绯雪" />
+                <Cover page={page} mobile read={async () => native.cover(page)}
+                  save={async (value) => native.setCover(page, value)} />
                 <div>
                   <small>TIDE LEDGER</small>
                   <h1>{pages[page]}</h1>
@@ -265,15 +330,20 @@ function App({ start }: { start: Ledger }) {
                   </p>
                 </div>
               </div>
+              {materialSwitch}
               <button className="primary" onClick={() => sync()}>
                 <CloudDownload size={21} />
                 云鸣潮同步
+              </button>
+              <button onClick={paste}>
+                <Link size={20} />
+                粘贴记录链接
               </button>
               <button onClick={pick}>
                 <FolderOpen size={20} />
                 导入 JSON 备份
               </button>
-              <small>在库洛官网登录后查询国服 13 个卡池。也可导入电脑版备份，记录只保存在本机。</small>
+              <small>支持直接粘贴整段网页报错，联网查询国服 13 个卡池。记录只保存在本机。</small>
               <button
                 className="text"
                 onClick={() => {
@@ -292,10 +362,29 @@ function App({ start }: { start: Ledger }) {
                 {demo && page !== 3 ? (
                   <small>演示数据 · 不写入存档</small>
                 ) : page === 0 ? (
-                  <button className="primary" onClick={() => sync()}>
-                    <CloudDownload size={17} />
-                    同步记录
-                  </button>
+                  <div className={s.syncActions}>
+                    <button className="text" onClick={paste} aria-label="粘贴记录链接">
+                      <Link size={16} />
+                      粘贴
+                    </button>
+                    <div className={s.syncPair} ref={syncArea}>
+                      <button className="primary" onClick={() => sync()}>
+                        <CloudDownload size={17} />
+                        同步记录
+                      </button>
+                      <button className="primary" aria-label="同步选项" aria-expanded={optionsOpen}
+                        aria-controls={optionsOpen ? 'sync-preferences' : undefined}
+                        onClick={() => setOptionsOpen(v => !v)}>
+                        <ChevronDown size={17} />
+                      </button>
+                      {optionsOpen && (
+                        <div id="sync-preferences" className={s.syncOptions} role="group" aria-label="同步设置">
+                          {materialSwitch}
+                          <small>{state.syncMaterials===false?'仅同步记录，保留已有素材':'同步记录时检查并补齐已签名素材'}</small>
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 ) : page === 3 ? (
                   <button
                     className="text"
@@ -327,7 +416,8 @@ function App({ start }: { start: Ledger }) {
           </button>
         ))}
       </div>
-      {data && row && <Detail d={data} r={row} close={close} />}
+      {!panel&&!row&&<MaterialNotice/>}
+      {data && row && <Detail d={data} r={data.rows[row.no-1]??row} close={close} />}
       {error ? (
         <Modal title="操作提示" close={close}>
           <p className={s.copy}>{error}</p>
@@ -337,6 +427,17 @@ function App({ start }: { start: Ledger }) {
         panel && (
           <Modal title={panel} close={close}>
             <div className={s.menu}>
+              {panel === '粘贴记录链接' && materialSwitch}
+              {panel === '粘贴记录链接' && (
+                <RecordPaste
+                  active={state.active}
+                  submit={(link, uid) => {
+                    close()
+                    if (state.syncMaterials!==false) void updateMaterials('auto')
+                    void readHistory(link, uid)
+                  }}
+                />
+              )}
               {panel === '导入确认' && pending && (
                 <>
                   <p>
@@ -390,9 +491,14 @@ function App({ start }: { start: Ledger }) {
                       {a === current && <Check color="var(--gold)" />}
                     </button>
                   ))}
-                  <button onClick={() => sync(true)}>
+                  {materialSwitch}
+                    <button onClick={() => sync(true)}>
                     <CloudDownload size={18} />
                     同步其他账号
+                  </button>
+                  <button onClick={paste}>
+                    <Link size={18} />
+                    粘贴记录链接
                   </button>
                   <button onClick={pick}>
                     <FolderOpen size={18} />
@@ -403,8 +509,11 @@ function App({ start }: { start: Ledger }) {
                   </small>
                 </>
               )}
+              {panel==='本次导入'&&<MaterialNotice inline/>}
+              {panel === '素材管理' && <><MaterialPanel enabled={state.syncMaterials!==false}/>{materialSwitch}</>}
               {panel === '数据管理' && (
                 <>
+                  <MaterialEntry open={()=>M('素材管理')}/>
                   {demo ? (
                     <button onClick={() => showDemo(false)}>退出演示</button>
                   ) : (
@@ -412,6 +521,10 @@ function App({ start }: { start: Ledger }) {
                       <button onClick={() => M('切换账号')}>
                         <Users size={17} />
                         切换账号
+                      </button>
+                      <button onClick={paste}>
+                        <Link size={17} />
+                        粘贴记录链接
                       </button>
                       <button onClick={pick}>
                         <FolderOpen size={17} />
@@ -480,16 +593,42 @@ function App({ start }: { start: Ledger }) {
                       导出脱敏长图
                     </button>
                   )}
+                  <button aria-label="版本更新" onClick={() => M('版本更新')}>
+                    <RefreshCw size={17} />版本更新
+                    <small>{checking ? upgrade.label : '检查更新'}</small>
+                  </button>
                   <small className={s.about}>
                     <span>
                       <span>
-                        <span className={s.appName}>潮迹 </span>v1.0.0-preview.3
+                        <span className={s.appName}>潮迹 </span>v{appVersion}
                       </span>
                       <GithubLink />
                     </span>
                     非官方工具。原创代码采用 PolyForm Noncommercial 1.0.0
                     许可，游戏素材归各自权利人所有。
                   </small>
+                </>
+              )}
+              {panel === '版本更新' && (
+                <>
+                  <small>当前版本　{appVersion}</small>
+                  <p className={s.copy} role="status">
+                    {upgrade.stage === 'available' ? '发现新版本　' : upgrade.stage === 'ready' ? '校验通过　' : ''}
+                    {upgrade.label || '从 GitHub 上的 washls/TideLedger 检查新版，也可以选择已下载的 APK。'}
+                  </p>
+                  {upgrade.stage === 'available' ? (
+                    <button className="primary" onClick={() => native.update('download')}>下载更新</button>
+                  ) : upgrade.stage === 'ready' ? (
+                    <button className="primary" onClick={() => native.update('install')}>覆盖安装</button>
+                  ) : (
+                    <button className="primary" disabled={checking} onClick={() => native.update('check')}>
+                      <RefreshCw size={16} />检查更新
+                    </button>
+                  )}
+                  <button disabled={checking} onClick={() => native.update('local')}>
+                    <FolderOpen size={17} />选择本地 APK
+                  </button>
+                  <small>请直接覆盖安装，保留本机档案、封面和官网会话。官网会话过期后仍需登录。首次安装更新时按系统提示授权并确认，无需卸载。</small>
                 </>
               )}
               {panel === '确认卡池起点' && current && (

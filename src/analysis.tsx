@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react'
 import { PullDistribution } from './distribution'
+import { MonthlyReport } from './MonthlyReport'
 import { distribution } from './pullDistribution'
 import { Target, RotateCcw } from 'lucide-react'
 import { Avatar, Chart, cat, dec, num, percent, Nothing, Kpis, type Data } from './common'
@@ -11,11 +12,10 @@ export function Analysis({ d, open }: { d: Data; open: (r: Row) => void }) {
   const [k, K] = useState(d.groups.has('1') ? '1' : d.list[0].k)
   const g = d.groups.get(k)!,
     gold = g.golds,
-    rows = d.rows.filter((v) => v.k === k),
+    months = useMemo(() => monthly(d.rows.filter((v) => v.k === k)), [d.rows, k]),
     dist = useMemo(() => distribution(g), [g])
   const ints = intervals(gold),
     pulls = Array.from({ length: 80 }, (_, i) => i + 1),
-    m = monthly(rows),
     s = streaks(gold)
   const valid = g.limit === 80 && !g.invalid && !k.includes('待确认')
   const p = valid ? percentile(ints) : null
@@ -43,7 +43,9 @@ export function Analysis({ d, open }: { d: Data; open: (r: Row) => void }) {
     )
   const curve = valid && !g.low ? cumulative(five(g.pity)) : null
   const up =
-    curve && isEvent(g.n) && g.guarantee !== null ? cumulative(character(g.pity, g.guarantee)) : null
+    curve && isEvent(g.n) && g.guarantee !== null
+      ? cumulative(character(g.pity, g.guarantee))
+      : null
   const costs = new Map<string, Row[]>()
   for (const r of d.gold)
     if (isTarget(r) && r.full) {
@@ -103,33 +105,7 @@ export function Analysis({ d, open }: { d: Data; open: (r: Row) => void }) {
             )}
           </div>
         </section>
-        <section className="panel">
-          <div className="paneltop">
-            <h2>每月唤取</h2>
-            <small>平均成本为每金抽数</small>
-          </div>
-          <Chart
-            x={m.map(([date]) => date.slice(2))}
-            y="抽"
-            dual
-            series={[
-              { type: 'bar', name: '抽数', data: m.map(([, v]) => v.n) },
-              {
-                type: 'line',
-                name: '平均成本',
-                showSymbol: true,
-                data: m.map(([, v]) => (v.a.length ? +dec(avg(v.a)) : null)),
-              },
-              {
-                type: 'line',
-                name: '五星数 · 右轴',
-                yAxisIndex: 1,
-                showSymbol: true,
-                data: m.map(([, v]) => v.gold),
-              },
-            ]}
-          />
-        </section>
+        <MonthlyReport key={k} months={months} />
         <section className="panel">
           <div className="paneltop">
             <h2>未来出金概率</h2>
@@ -180,11 +156,17 @@ export function Analysis({ d, open }: { d: Data; open: (r: Row) => void }) {
           <table>
             <thead>
               <tr>
-                {['角色或武器', '获得次数', '角色均耗', '专武', '武器均耗', '组合均耗', '累计成本'].map(
-                  (t) => (
-                    <th key={t}>{t}</th>
-                  ),
-                )}
+                {[
+                  '角色或武器',
+                  '获得次数',
+                  '角色均耗',
+                  '专武',
+                  '武器均耗',
+                  '组合均耗',
+                  '累计成本',
+                ].map((t) => (
+                  <th key={t}>{t}</th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -199,7 +181,7 @@ export function Analysis({ d, open }: { d: Data; open: (r: Row) => void }) {
                   <tr key={id} onClick={() => open(a[0])}>
                     <td>
                       <button className="text">
-                        <Avatar id={id} />
+                        <Avatar id={id} name={a[0].name} />
                         {a[0].name}
                       </button>
                     </td>
@@ -229,15 +211,23 @@ function ModelInfo() {
       <summary>计算口径与社区软保底模型</summary>
       <p>
         普通限定角色五星首次有 50% 为 UP，歪后下一金必为 UP。限定武器五星必为 UP。每池 80
-        抽必出金。软保底参照 WuWa Wiki 社区估算，第 1 至 65 抽 0.8%，66 至 70 抽每抽加 4 个百分点，71 至
-        79 抽每抽加 8 个百分点。概率为模型估计，个人记录不改变下次概率。
+        抽必出金。软保底参照 WuWa Wiki 社区估算，第 1 至 65 抽 0.8%，66 至 70 抽每抽加 4
+        个百分点，71 至 79 抽每抽加 8 个百分点。概率为模型估计，个人记录不改变下次概率。
       </p>
     </details>
   )
 }
 const seq = (n: number) => Array.from({ length: n }, (_, i) => i)
 const probability = (p: number) =>
-  p === 0 ? '0%' : p >= 1 ? '100%' : p >= 0.99995 ? '>99.99%' : p < 0.00005 ? '<0.01%' : pct(p) + '%'
+  p === 0
+    ? '0%'
+    : p >= 1
+      ? '100%'
+      : p >= 0.99995
+        ? '>99.99%'
+        : p < 0.00005
+          ? '<0.01%'
+          : pct(p) + '%'
 export function Planner({ d, plan, save }: { d?: Data; plan: Plan; save: (p: Plan) => void }) {
   const c = d?.groups.get('1'),
     w = d?.groups.get('2')
@@ -309,7 +299,11 @@ export function Planner({ d, plan, save }: { d?: Data; plan: Plan; save: (p: Pla
         </div>
         <div className="seg stretched">
           {[false, true].map((v) => (
-            <button key={String(v)} className={v === guarantee ? 'active' : ''} onClick={() => G(v)}>
+            <button
+              key={String(v)}
+              className={v === guarantee ? 'active' : ''}
+              onClick={() => G(v)}
+            >
               {v ? '大保底' : '小保底'}
             </button>
           ))}

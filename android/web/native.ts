@@ -3,8 +3,12 @@ import { Notice, check } from '../../src/model'
 declare global {
   interface Window {
     Tide: {
+      material(id:number,op:string,key:string,value:string):void
       load(): string
       save(text: string): boolean
+      cover(page: number): string
+      setCover(page: number, value: string): boolean
+      update(action: 'check' | 'download' | 'install' | 'local'): void
       openCloud(): void
       cancel(): void
       resetLogin(): void
@@ -14,6 +18,7 @@ declare global {
       exit(): void
       query(id: number, body: string): void
     }
+    materialReply: (id:number,value:string|null)=>void
     mobileEvent: (kind: string, payload: string) => void
     tideBack: () => void
     tideReply: (id: number, result: string) => void

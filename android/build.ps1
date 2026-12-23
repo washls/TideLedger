@@ -6,6 +6,11 @@ param(
 )
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath (Join-Path $PSScriptRoot '..')
+$version=(Get-Content -LiteralPath 'package.json' -Raw -Encoding UTF8 | ConvertFrom-Json).version
+$manifest=[xml](Get-Content -LiteralPath 'android/native/AndroidManifest.xml' -Raw -Encoding UTF8)
+if($version -notmatch '^\d+\.\d+\.\d+$' -or $manifest.manifest.versionName -cne $version){
+ throw 'Android versionName 与 package.json 版本不一致，请同步版本并递增 versionCode'
+}
 $bt=(Resolve-Path -LiteralPath $BuildTools).Path
 $jar=(Resolve-Path -LiteralPath $Platform).Path
 function Invoke-AndroidTool([string]$Program,[string[]]$Parameters){
@@ -21,7 +26,7 @@ if(!$SkipWeb){
 }
 Invoke-AndroidTool "$bt/aapt2.exe" @('compile','--dir',"$work/res",'-o',"$folder/res.zip")
 Invoke-AndroidTool "$bt/aapt2.exe" @('link','-o',"$folder/base.apk",'-I',$jar,'--manifest','android/native/AndroidManifest.xml',"$folder/res.zip")
-Invoke-AndroidTool 'javac' @('-encoding','UTF-8','-source','8','-target','8','-Xlint:-options','-bootclasspath',"$bt/core-lambda-stubs.jar;$jar",'-d',"$folder/classes",'android/native/MainActivity.java')
+Invoke-AndroidTool 'javac' @('-encoding','UTF-8','-source','8','-target','8','-Xlint:-options','-bootclasspath',"$bt/core-lambda-stubs.jar;$jar",'-d',"$folder/classes",'android/native/MainActivity.java','android/native/Updater.java','android/native/ReleaseRules.java','android/native/ApkProvider.java','android/native/MaterialFiles.java','android/native/MaterialDownload.java')
 Invoke-AndroidTool 'jar' @('cf',"$folder/classes.jar",'-C',"$folder/classes",'.')
 Invoke-AndroidTool 'java' @('-cp',"$bt/lib/d8.jar",'com.android.tools.r8.D8','--release','--lib',$jar,'--min-api','28','--output',"$folder/dex","$folder/classes.jar")
 # Write assets with explicit ZIP paths. Some Windows aapt2 versions put
@@ -29,7 +34,7 @@ Invoke-AndroidTool 'java' @('-cp',"$bt/lib/d8.jar",'com.android.tools.r8.D8','--
 $items=@{}
 foreach($f in (Get-ChildItem -LiteralPath "$work/assets" -File -Recurse -Force)){
  $path=[IO.Path]::GetRelativePath($work,$f.FullName).Replace('\','/')
- if($path -cnotmatch '^assets/(official\.js|site/(icon\.png|index\.html|ui\.(css|js)|assets/(catalog\.json|(icons|portraits)/[0-9]+\.webp))|licenses/(NOTICES\.md|TideLedger\.txt|(echarts|zrender|lucide-react|tslib|react-dom|react|scheduler)-(licenses-LICENSE-d3|LICENSE(\.txt)?|NOTICE)\.txt))$'){throw "意外的 APK 资源 $path"}
+ if($path -cnotmatch '^assets/(official\.js|site/(icon\.png|index\.html|ui\.(css|js)|assets/(catalog\.json|(icons|portraits)/[0-9]+\.webp))|licenses/(NOTICES\.md|TideLedger\.txt|(fflate|echarts|zrender|lucide-react|tslib|react-dom|react|scheduler)-(licenses-LICENSE-d3|LICENSE(\.txt)?|NOTICE)\.txt))$'){throw "意外的 APK 资源 $path"}
  if($f.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)){throw '资源链接无效'}
  $items[$path]=$f.FullName
 }
@@ -62,7 +67,7 @@ try{
  if(!(Test-Path -LiteralPath $keystore)){
   Invoke-AndroidTool 'keytool' @('-genkeypair','-alias','tide-preview','-keyalg','RSA','-keysize','3072','-validity','10000','-storetype','PKCS12','-keystore',$keystore,'-storepass:env','TIDE_PREVIEW_PASS','-dname','CN=TideLedger Android Preview')
  }
- $apk="$folder/TideLedger-Android-1.0.0-preview.3.apk"
+ $apk="$folder/TideLedger-v$version-Android.apk"
  Invoke-AndroidTool 'java' @('-jar',"$bt/lib/apksigner.jar",'sign', '--min-sdk-version','24','--ks',$keystore,'--ks-key-alias','tide-preview','--ks-pass','env:TIDE_PREVIEW_PASS','--v4-signing-enabled','false','--out',$apk,"$folder/aligned.apk")
 } finally {Remove-Item Env:TIDE_PREVIEW_PASS -ErrorAction SilentlyContinue}
 Invoke-AndroidTool 'java' @('-jar',"$bt/lib/apksigner.jar",'verify','--verbose','--print-certs',$apk)

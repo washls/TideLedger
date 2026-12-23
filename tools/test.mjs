@@ -6,6 +6,7 @@ await build({
   entryPoints: ['tests/core.ts'],
   bundle: true,
   platform: 'node',
+  external: ['sharp'],
   target: 'node22',
   outfile: '_work/test.cjs',
 })

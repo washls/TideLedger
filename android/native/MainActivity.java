@@ -29,12 +29,19 @@ public final class MainActivity extends Activity {
     private static final int READ=41, WRITE=42, MB=1024*1024;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=Executors.newFixedThreadPool(2);
+    private final ExecutorService materialWorker=Executors.newSingleThreadExecutor();
+    private MaterialFiles materials;
     private volatile HttpsURLConnection connection;
     private WebView local, cloud;
     private FrameLayout root;
     private LinearLayout browser;
     private TextView note;
     private AtomicFile archive;
+    private Updater updater;
+    private ValueCallback<Uri[]> chooseImage;
+    private static final int PHOTO=49;
+    private android.animation.ValueAnimator barFade;
+    private int barColor=Color.parseColor("#191d24");
     private byte[] exporting;
     private String actions;
     private boolean day=false,recordStep=false;
@@ -59,14 +66,22 @@ public final class MainActivity extends Activity {
     private void problem(String text){send("error",text);}
     private void palette(boolean light){
         day=light;
-        root.setBackgroundColor(Color.parseColor(light?"#eeefef":"#101318"));
+        int next=Color.parseColor(light?"#fffefa":"#191d24");
+        if(barFade!=null)barFade.cancel();
+        barFade=android.animation.ValueAnimator.ofArgb(barColor,next);
+        barFade.setDuration(local==null?0:400);
+        barFade.addUpdateListener(v->{
+            barColor=(Integer)v.getAnimatedValue();
+            root.setBackgroundColor(barColor);
+            if(Build.VERSION.SDK_INT<35){
+                getWindow().setStatusBarColor(barColor);
+                getWindow().setNavigationBarColor(barColor);
+            }
+        });
+        barFade.start();
         getWindow().getDecorView().setSystemUiVisibility(light?
           View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR:0);
-        if(Build.VERSION.SDK_INT<35){
-            int color=Color.parseColor(light?"#fffefa":"#191d24");
-            getWindow().setStatusBarColor(color);
-            getWindow().setNavigationBarColor(color);
-        }
+
     }
     @Override @SuppressLint("SetJavaScriptEnabled")
     public void onCreate(Bundle saved){
@@ -82,6 +97,7 @@ public final class MainActivity extends Activity {
         palette(false);
         try{actions=new String(read(getAssets().open("official.js"),256*1024),StandardCharsets.UTF_8);}
         catch(IOException e){finish();return;}
+        materials=new MaterialFiles(this);
         local=new WebView(this);
         root.addView(local,new FrameLayout.LayoutParams(-1,-1));
         WebSettings options=local.getSettings();
@@ -91,6 +107,21 @@ public final class MainActivity extends Activity {
         options.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         local.setBackgroundColor(Color.parseColor("#101318"));
         local.setSaveEnabled(false);
+        updater=new Updater(this,(stage,label)->send("update:"+stage,label),worker);
+        local.setWebChromeClient(new WebChromeClient(){
+            @Override public boolean onShowFileChooser(WebView view,ValueCallback<Uri[]> callback,FileChooserParams params){
+                if(view!=local||!HOME.equals(view.getUrl())||chooseImage!=null)return false;
+                chooseImage=callback;
+                Intent select=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("image/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/png","image/webp","image/jpeg"});
+                for(String accept:params.getAcceptTypes())if(accept.contains("zip")){
+                    select.setType("application/zip").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/zip","application/x-zip-compressed","application/octet-stream"});
+                }
+                try{startActivityForResult(select,PHOTO);}
+                catch(Exception e){chooseImage=null;callback.onReceiveValue(null);problem("无法打开文件选择器");}
+                return true;
+            }
+        });
         local.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest req){
                 if(req.isForMainFrame() && req.hasGesture() && GITHUB_PROFILE.equals(req.getUrl().toString())){
@@ -121,6 +152,48 @@ public final class MainActivity extends Activity {
         local.loadUrl(HOME);
     }
     public final class Bridge{
+        @JavascriptInterface public void material(int id,String op,String key,String data){
+            if(materialWorker.isShutdown())return;
+            materialWorker.execute(()->{
+                String reply=null;
+                try{reply=materials.execute(op,key,data);}catch(Exception ignored){}
+                final String result=reply==null?"null":quote(reply);
+                handler.post(()->{if(alive())local.evaluateJavascript("window.materialReply("+id+","+result+")",null);});
+            });
+        }
+        @JavascriptInterface public String cover(int page){
+            if(page<0||page>2)return "";
+            try{return new String(art(page).readFully(),StandardCharsets.UTF_8);}
+            catch(IOException e){return "";}
+        }
+        private AtomicFile art(int page){
+            return new AtomicFile(new File(getNoBackupFilesDir(),"cover-"+page));
+        }
+        @JavascriptInterface public boolean setCover(int page,String value){
+            if(page<0||page>2||value==null||value.length()>4000000)return false;
+            if(!value.isEmpty()&&!value.matches("[0-9]{1,15}")&&!value.startsWith("data:image/webp;base64,"))return false;
+            AtomicFile target=art(page);
+            FileOutputStream output=null;
+            try{
+                output=target.startWrite();
+                output.write(value.getBytes(StandardCharsets.UTF_8));
+                target.finishWrite(output);
+                return true;
+            }catch(IOException e){if(output!=null)target.failWrite(output);return false;}
+        }
+        @JavascriptInterface public void update(String action){
+            handler.post(()->{
+                if(!alive()||cloud!=null)return;
+                if("check".equals(action))updater.check();
+                else if("download".equals(action))updater.download();
+                else if("install".equals(action))updater.install(false);
+                else if("local".equals(action)){
+                    Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(ApkProvider.TYPE);
+                    try{startActivityForResult(pick,Updater.PICK);}
+                    catch(Exception e){send("update:error","无法打开文件选择器。");}
+                }
+            });
+        }
         @JavascriptInterface public String load(){
             synchronized(archive){
                 try{return new String(archive.readFully(),StandardCharsets.UTF_8);}
@@ -189,6 +262,17 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
+        if(code==Updater.SOURCES){updater.install(true);return;}
+        if(code==PHOTO||code==Updater.PICK){
+            Uri uri=result==RESULT_OK && data!=null ? data.getData() : null;
+            boolean valid=uri!=null&&"content".equals(uri.getScheme())
+                && !getPackageName().concat(".updates").equals(uri.getAuthority());
+            if(code==PHOTO){
+                if(chooseImage!=null)chooseImage.onReceiveValue(valid?new Uri[]{uri}:null);
+                chooseImage=null;
+            }else if(valid)updater.local(uri);
+            return;
+        }
         if(code!=READ&&code!=WRITE)return;
         final byte[] out=exporting;exporting=null;
         if(result!=RESULT_OK||data==null||data.getData()==null)return;
@@ -368,8 +452,13 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onDestroy(){
         closeOfficial();
+        if(updater!=null)updater.close();
+        if(chooseImage!=null)chooseImage.onReceiveValue(null);
+        if(barFade!=null)barFade.cancel();
         handler.removeCallbacksAndMessages(null);
         worker.shutdownNow();
+        materialWorker.shutdownNow();
+        if(materials!=null)materials.cancel();
         if(local!=null){root.removeView(local);local.removeJavascriptInterface("Tide");local.destroy();}
         exporting=null;
         super.onDestroy();

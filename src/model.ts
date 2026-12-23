@@ -34,7 +34,8 @@ export const official = [
 export const isEvent = (n: number) => [1, 8, 10, 12].includes(n)
 export const isWeapon = (n: number) => [2, 9, 11, 13].includes(n)
 export const hard = (n: number) => (n === 5 ? 50 : n === 7 ? 1 : 80)
-export const permanent = ['维里奈', '卡卡罗', '凌阳', '安可', '鉴心']
+// 凌阳、安可、卡卡罗、鉴心、维里奈。可见名称可能随资源库变化。
+export const permanentIds = new Set(['1104', '1203', '1301', '1405', '1503'])
 export type Draw = {
   time: string
   pool: number

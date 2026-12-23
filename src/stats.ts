@@ -6,7 +6,7 @@ import {
   isEvent,
   isWeapon,
   hard,
-  permanent,
+  permanentIds,
   sorted,
 } from './model'
 import { avg } from './math'
@@ -59,8 +59,11 @@ export function analyze(b: Archive, catalog: Catalog = {}) {
     g.pity++
     if (d.star === 4) four++
     const known = !g.low && g.pity <= g.limit && !k.includes('待确认-')
+    const entry = catalog[d.id]
+    const item = entry?.kind === d.kind && entry.star === d.star ? entry : undefined
     const r: Row = {
       ...d,
+      name: item?.name ?? d.name,
       k,
       no: rows.length + 1,
       interval: g.pity,
@@ -75,14 +78,7 @@ export function analyze(b: Archive, catalog: Catalog = {}) {
     if (d.star !== 5) continue
     if (isEvent(n)) {
       const prev = g.golds.at(-1)
-      const item = catalog[d.id]
-      const up =
-        d.up ??
-        (permanent.includes(d.name) || permanent.includes(item?.name)
-          ? false
-          : item?.sig
-            ? true
-            : undefined)
+      const up = d.up ?? (permanentIds.has(d.id) ? false : item?.sig ? true : undefined)
       if (up === false) {
         r.outcome = '歪'
         if (g.guarantee) {
@@ -142,7 +138,8 @@ export function streaks(gold: Row[]) {
   }
   return { w, l, maxW, maxL, percent: w + l ? (w * 100) / (w + l) : null }
 }
-export const intervals = (g: Row[]) => g.filter((x) => x.known && x.pool !== 7).map((x) => x.interval)
+export const intervals = (g: Row[]) =>
+  g.filter((x) => x.known && x.pool !== 7).map((x) => x.interval)
 export const upAvg = (gold: Row[]) =>
   avg(gold.filter((g) => isEvent(g.pool) && isTarget(g) && g.full).map((g) => g.cost))
 export function paired(c: Catalog, id: string) {
@@ -151,12 +148,12 @@ export function paired(c: Catalog, id: string) {
   return Object.values(c).find((x) => x.sig === id)?.id
 }
 export function monthly(rows: Row[]) {
-  const m = new Map<string, { n: number; a: number[]; gold: number }>()
+  const m = new Map<string, { n: number; golds: Row[] }>()
   if (rows.length) {
     const first = rows[0].time.slice(0, 7),
       end = rows.at(-1)!.time.slice(0, 7)
     for (let date = first; date <= end; ) {
-      m.set(date, { n: 0, a: [], gold: 0 })
+      m.set(date, { n: 0, golds: [] })
       const [y, mo] = date.split('-').map(Number)
       date = new Date(Date.UTC(y, mo, 1)).toISOString().slice(0, 7)
     }
@@ -164,10 +161,7 @@ export function monthly(rows: Row[]) {
   for (const r of rows) {
     const v = m.get(r.time.slice(0, 7))!
     v.n++
-    if (r.star === 5) {
-      v.gold++
-      if (r.known && r.pool !== 7) v.a.push(r.interval)
-    }
+    if (r.star === 5) v.golds.push(r)
   }
   return [...m.entries()]
 }

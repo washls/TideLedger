@@ -1,0 +1,102 @@
+name: Review and sign TideLedger materials
+on:
+  schedule:
+    - cron: '47 5 * * *'
+  workflow_dispatch:
+    inputs:
+      first_release:
+        description: 'First publication only, compare against the bundled baseline'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: trusted-materials
+  cancel-in-progress: false
+env:
+  PREVIOUS: ${{ github.event_name == 'workflow_dispatch' && inputs.first_release && '--bootstrap' || '--published' }}
+jobs:
+  review:
+    if: github.repository == 'washls/TideLedger' && github.ref == 'refs/heads/main' && vars.TIDE_MATERIAL_REVIEW == 'enabled'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Obtain current scanner definitions
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install --no-install-recommends -y clamav clamav-freshclam
+          sudo systemctl stop clamav-freshclam || true
+          sudo freshclam
+      - run: npm run materials -- audit --live "$PREVIOUS"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: reviewed
+          path: |
+            _work/material-review/reviewed.zip
+            _work/material-review/review.json
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+  sign:
+    needs: review
+    if: vars.TIDE_MATERIAL_SIGN == 'enabled'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: material-signing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: reviewed
+          path: _work/material-review
+      - name: Revalidate and sign on a separate runner
+        env:
+          TIDE_MATERIAL_PKCS8: ${{ secrets.TIDE_MATERIAL_PKCS8 }}
+        run: npm run materials -- sign "$PREVIOUS"
+      - run: npm run materials -- verify
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: signed
+          path: _work/material-signed/
+          if-no-files-found: error
+          retention-days: 2
+          compression-level: 0
+  publish:
+    needs: sign
+    if: vars.TIDE_MATERIAL_PUBLISH == 'enabled'
+    environment: material-distribution
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: signed
+          path: signed
+      - name: Upload content before the manifest, outside the application update channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=tide-materials-v1
+          if [[ "$PREVIOUS" == "--bootstrap" ]]; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" --title '潮迹 · 已签名素材' --notes '素材专用通道'
+          fi
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" signed/tide-*.zip --clobber
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" signed/tide-manifest.json --clobber

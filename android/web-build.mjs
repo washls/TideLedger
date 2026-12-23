@@ -33,6 +33,7 @@ await build({
 const licenses = out + '/assets/licenses/'
 fs.mkdirSync(licenses, { recursive: true })
 for (const name of [
+  'fflate/LICENSE',
   'react/LICENSE',
   'react-dom/LICENSE',
   'lucide-react/LICENSE',

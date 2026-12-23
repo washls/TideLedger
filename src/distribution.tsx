@@ -1,3 +1,4 @@
+import { artURL } from './materialRuntime'
 import React, { useId, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cat, dec, Nothing, num, percent } from './common'
@@ -16,14 +17,14 @@ import './distribution.css'
 
 function Portrait({ row }: { row: Row }) {
   const icon = cat[row.id]?.icon
-  const [failed, fail] = useState(false)
-  return icon && !failed ? (
+  const [failed, fail] = useState('')
+  return icon && artURL(icon) !== failed ? (
     <img
       className="pull-face"
       alt=""
-      src={'assets/' + icon}
+      src={artURL(icon)}
       draggable={false}
-      onError={() => fail(true)}
+      onError={() => fail(artURL(icon))}
     />
   ) : (
     <span className="pull-face" aria-hidden="true">
@@ -35,7 +36,7 @@ function Portrait({ row }: { row: Row }) {
 function Marker({ x, y, row, open }: { x: number; y: number; row: Row; open: (r: Row) => void }) {
   const clip = useId()
   const icon = cat[row.id]?.icon
-  const [failed, fail] = useState(false)
+  const [failed, fail] = useState('')
   const chars = Array.from(row.name)
   const name = chars.length > 7 ? chars.slice(0, 6).join('') + '…' : row.name
   const width = Math.max(111, 63 + Array.from(name).length * 14.5)
@@ -83,9 +84,22 @@ function Marker({ x, y, row, open }: { x: number; y: number; row: Row; open: (r:
         strokeDasharray="3 3"
         strokeWidth={1.2}
       />
-      <path d={lead} stroke="var(--dist-weak)" fill="none" strokeWidth={1.05} strokeLinejoin="round" />
+      <path
+        d={lead}
+        stroke="var(--dist-weak)"
+        fill="none"
+        strokeWidth={1.05}
+        strokeLinejoin="round"
+      />
       <circle cx={x} cy={y} r={9.5} fill="var(--gold)" opacity=".22" />
-      <circle cx={x} cy={y} r={5.1} fill="var(--dist-high)" stroke="var(--panel)" strokeWidth={1.8} />
+      <circle
+        cx={x}
+        cy={y}
+        r={5.1}
+        fill="var(--dist-high)"
+        stroke="var(--panel)"
+        strokeWidth={1.8}
+      />
       <g
         className="pull-hint"
         transform={'translate(' + bx + ' ' + by + ')'}
@@ -110,15 +124,15 @@ function Marker({ x, y, row, open }: { x: number; y: number; row: Row; open: (r:
         />
         <rect width={width} height={48} rx={9} fill="var(--tint)" />
         <circle cx={25} cy={24} r={17.2} fill="var(--dist-portrait)" stroke="var(--gold)" />
-        {icon && !failed ? (
+        {icon && artURL(icon) !== failed ? (
           <image
-            href={'assets/' + icon}
+            href={artURL(icon)}
             x={8}
             y={7}
             width={34}
             height={34}
             clipPath={'url(#' + clip + ')'}
-            onError={() => fail(true)}
+            onError={() => fail(artURL(icon))}
           />
         ) : (
           <text x={25} y={29} textAnchor="middle">
@@ -157,7 +171,10 @@ function Curve({
     d.steps.map((step) => 'H' + X(step.pull) + 'V' + Y(step.count)).join('') +
     'H' +
     X(d.limit)
-  const ticks = Array.from({ length: d.limit === 50 ? 6 : 5 }, (_, i) => i * (d.limit === 50 ? 10 : 20))
+  const ticks = Array.from(
+    { length: d.limit === 50 ? 6 : 5 },
+    (_, i) => i * (d.limit === 50 ? 10 : 20),
+  )
   const value = percent((current.count * 100) / n)
   function select(e: React.PointerEvent<SVGSVGElement>, cycle: boolean) {
     const rect = e.currentTarget.getBoundingClientRect()
@@ -167,7 +184,8 @@ function Curve({
       ((e.clientY - rect.top) * 194) / rect.height,
     )
     if (step !== current) pick(step.first)
-    else if (cycle && step.count - step.first > 1) pick(index + 1 < step.count ? index + 1 : step.first)
+    else if (cycle && step.count - step.first > 1)
+      pick(index + 1 < step.count ? index + 1 : step.first)
   }
   return (
     <div className="pull-history">
@@ -236,7 +254,13 @@ function Curve({
           </text>
         ))}
         <path d={path + ' V164H38Z'} fill={'url(#' + id + ')'} />
-        <path d={path} fill="none" stroke="var(--dist-aqua)" strokeLinejoin="round" strokeWidth={2.2} />
+        <path
+          d={path}
+          fill="none"
+          stroke="var(--dist-aqua)"
+          strokeLinejoin="round"
+          strokeWidth={2.2}
+        />
         {d.steps.map((s) => (
           <circle
             key={s.pull}

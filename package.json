@@ -1,22 +1,28 @@
 {
   "name": "tide-ledger",
   "productName": "潮迹",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "private": true,
   "description": "潮迹 · 鸣潮国服抽卡分析与规划工具",
   "license": "PolyForm-Noncommercial-1.0.0",
-  "repository": { "type": "git", "url": "git+https://github.com/washls/TideLedger.git" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/washls/TideLedger.git"
+  },
   "homepage": "https://github.com/washls",
   "type": "module",
   "scripts": {
     "build": "node tools/build.mjs",
     "start": "npm run build && electron app",
     "test": "node tools/test.mjs",
+    "test:materials:live": "node tools/material-live.mjs",
+    "materials": "node tools/material-pipeline.mjs",
     "check": "tsc --noEmit",
     "pack": "npm run build && node tools/pack.mjs"
   },
   "dependencies": {
     "echarts": "6.0.0",
+    "fflate": "0.8.2",
     "lucide-react": "0.562.0",
     "react": "19.2.4",
     "react-dom": "19.2.4"
@@ -31,6 +37,7 @@
     "pngjs": "7.0.0",
     "prettier": "3.6.2",
     "resedit": "2.0.3",
+    "sharp": "0.35.6",
     "typescript": "5.9.3"
   }
 }

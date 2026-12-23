@@ -2,31 +2,42 @@
 
 <p align="center">《鸣潮》国服唤取记录分析与抽卡规划工具 · 非官方</p>
 <p align="center">
-  <a href="https://github.com/washls/TideLedger/releases/download/v1.0.2/TideLedger-v1.0.2-Windows-x64.zip"><strong>下载 Windows 免安装版</strong></a>
-  · <a href="https://github.com/washls/TideLedger/releases/download/v1.0.2/TideLedger-Android-1.0.0-preview.3.apk"><strong>下载 Android APK</strong></a>
-  · <a href="https://github.com/washls/TideLedger/releases">全部版本</a>
+  <a href="https://github.com/washls/TideLedger/releases/download/v1.1.0/TideLedger-v1.1.0-Windows-x64.zip"><strong>下载 Windows 免安装版</strong></a>
+  · <a href="https://github.com/washls/TideLedger/releases/download/v1.1.0/TideLedger-v1.1.0-Android.apk"><strong>下载安卓 APK</strong></a>
+  · <a href="https://github.com/washls/TideLedger/releases/tag/v1.1.0">更新说明</a>
 </p>
 
-上一个五星用了多少抽？下一位限定角色加专武，手里的星声够不够？潮迹可以按账号保存唤取记录，追踪各池保底，再把当前垫抽带入预算计算。两端都支持离线查看、日夜主题和演示档案。
+上一个五星用了多少抽？这个月的星声都花在哪个池？手里的资源够不够抽到下一位限定角色和专武？潮迹把每个账号的唤取记录保存在本机，按卡池追踪保底，并把当前垫抽带入预算计算。Windows 和安卓都支持离线浏览、日夜主题和演示档案。
 
-![潮迹 Windows 唤取总览，显示各卡池保底进度和最近获得的五星](docs/images/home.png)
+![Windows 唤取总览，含各卡池保底进度和最近五星](docs/images/home.png)
 
-## 选择版本
+## 下载与升级
 
-| 平台 | 安装包 | 获取记录 | 说明 |
-| --- | --- | --- | --- |
-| Windows x64 | [v1.0.2 · ZIP](https://github.com/washls/TideLedger/releases/download/v1.0.2/TideLedger-v1.0.2-Windows-x64.zip) | 本机游戏日志优先，未找到可用链接时尝试云鸣潮。也可粘贴唤取链接或导入 JSON | [使用指南](docs/使用说明.md) · [校验值](https://github.com/washls/TideLedger/releases/download/v1.0.2/TideLedger-v1.0.2-Windows-x64.zip.sha256) |
-| Android 9 及以上 | [1.0.0-preview.3 · APK](https://github.com/washls/TideLedger/releases/download/v1.0.2/TideLedger-Android-1.0.0-preview.3.apk) | 在手机上通过云鸣潮同步，或导入电脑导出的 JSON 备份 | [使用指南](android/README.md) · [校验值](https://github.com/washls/TideLedger/releases/download/v1.0.2/TideLedger-Android-1.0.0-preview.3.apk.sha256) |
+| 平台 | 1.1.0 安装包 | 如何使用 |
+| --- | --- | --- |
+| Windows x64 | [免安装 ZIP](https://github.com/washls/TideLedger/releases/download/v1.1.0/TideLedger-v1.1.0-Windows-x64.zip) | 将整个 ZIP 解压到可写目录，双击 `潮迹.exe`。[Windows 说明](docs/使用说明.md) |
+| Android 9 及以上 | [安卓 APK](https://github.com/washls/TideLedger/releases/download/v1.1.0/TideLedger-v1.1.0-Android.apk) | 用文件管理器打开 APK，按系统提示安装。建议保持系统 WebView 更新。[安卓说明](android/README.md) |
 
-Windows 版未做代码签名。Android 版使用预览证书签名，已通过包校验和手机尺寸模拟测试，尚未完成真机安装与登录验证。升级或换机前请先导出 JSON 备份。
+**升级前请按账号导出 JSON 备份。** Windows 请退出旧版并备份原目录，再把新版文件夹里的内容复制到原运行目录，合并同名文件夹，保留原来的 `data`。如果把新版放在独立目录，启动后可导入备份。
 
-## 第一次使用
+安卓从旧预览版升级时，直接打开 APK 并选择「更新」，请勿卸载旧版。1.1.0 沿用原包名和签名。此后可以在「数据管理 → 版本更新」检查新版或选择本地 APK。过期的官网会话需要重新登录。
 
-1. **打开潮迹**。Windows 请把整个 ZIP 解压到可写目录，双击 `潮迹.exe`。Android 请安装 APK，并保持系统 WebView 为较新版本。想先试用，可以直接点「查看演示档案」。
-2. **同步记录**。在电脑上先打开一次游戏内的唤取记录，再点「同步记录」。手机上点「云鸣潮同步」。使用云鸣潮时，如需登录，请在 `mc.kurogames.com` 的官方页面完成，无需启动云游戏。
-3. **检查结果**。「本次同步」列出 13 个卡池的结果。显示「0 抽」表示本次可查记录为空，「未刷新」表示获取失败，已有记录会保留。重复同步同一批记录不会重复计数。
+Windows 应用未做代码签名。安卓已通过安装包校验和手机尺寸模拟测试，尚未完成真机安装与登录验证。[查看历史版本](https://github.com/washls/TideLedger/releases)
 
-官方可查的历史有限。定期同步可以把早期记录留在本机。手机和电脑各自保存档案，换设备时在原设备选择「数据管理 → 备份 JSON」，再到另一台设备导入同一账号的备份。
+## 1.1.0 新增体验
+
+- **回顾每月唤取**。在「抽卡分析」点选月份，查看该月的抽数、五星和平均成本。点不同头像，切换当月获得的角色立绘与武器图。
+- **直接粘贴整段报错**。复制含国服唤取网址的「网页无法打开」提示，潮迹可以从中提取记录链接。恢复网络后核对脱敏账号，点「同步全部卡池」。
+- **自己决定是否更新素材**。点「同步记录」右侧箭头打开「同步时更新素材」开关。关闭后只查记录，选择会保存在本机。主按钮仍可一键同步。
+- **三页独立换图**。未同步时，总览、图鉴和分析页可以分别选角色或本机图片。日夜切换使用柔和过渡，也支持减少动态效果。
+
+## 第一次同步
+
+1. Windows 请在游戏中打开一次唤取记录，再点潮迹的「同步记录」。找不到可用链接时，潮迹会尝试云鸣潮。手机上直接点「云鸣潮同步」。想先看界面，可以选择「查看演示档案」。
+2. 登录状态有效时会尝试静默查询。若出现登录页，请在 `mc.kurogames.com` 的官方页面完成登录。无需启动云游戏或手动翻页。也可以使用粘贴入口或导入 JSON。
+3. 「本次同步」按 13 个卡池列出结果。「0 抽」表示本次可查列表为空，「未刷新」表示获取失败。已有记录会保留，重复同步不会重复计数。
+
+官方可查的历史有限，建议定期同步。电脑与手机各自存档，换设备时在原设备选「数据管理 → 备份 JSON」，再到另一台设备导入。
 
 ## 查看与规划
 
@@ -37,6 +48,7 @@ Windows 版未做代码签名。Android 版使用预览证书签名，已通过�
 - **唤取总览**按卡池显示当前垫抽、大小保底和最近五星。切换本地档案时不会联网。
 - **五星图鉴**支持卡片、进度条和明细表。点角色或武器，从右侧查看历次获取、前置歪掉的角色和总成本。
 - **抽卡分析**把头像按每 20 抽分组。点头像或滑动曲线，可以看到在指定抽数内出金的历史占比。图中 11 段完整记录里有 6 段在 62 抽内出金，累计占比为 54.5%。下一次的出金概率单独估算。
+- **每月唤取**按月展示抽数、五星数量和平均成本。点月份或头像可以回顾当月获得的角色和武器。
 - **目标规划**支持 0～6 链、0～5 把专武。填入星声、两类专用券和已有角色武器后，可以查看期望抽数、预算成功率和保底缺口。计算仅含抽卡，不计珊瑚兑换和返还。
 
 <details>
@@ -44,7 +56,7 @@ Windows 版未做代码签名。Android 版使用预览证书签名，已通过�
 
 ![按星级和卡池筛选的五星图鉴](docs/images/gallery.png)
 
-![历史出金分布、每月趋势和未来出金概率](docs/images/analysis.png)
+![历史出金分布、每月唤取和未来出金概率](docs/images/analysis.png)
 
 </details>
 
@@ -68,6 +80,23 @@ Windows 版未做代码签名。Android 版使用预览证书签名，已通过�
 
 所有截图均为演示数据。历史不完整时，首段抽数用 `≥` 标示，不计入完整区间均值。小保底胜率排除大保底必出结果。运气百分位来自模型对比，不代表全服排名。[了解统计口径](docs/使用说明.md#看懂统计)
 
+## 素材更新与安全
+
+「同步时更新素材」默认开启，Windows 由「同步记录」右侧箭头进入，Android 点总览「同步记录」右侧箭头，粘贴记录时也能选择。关闭后只同步抽卡记录。两端都会在本机记住选择，手动更新不受影响。
+
+- 潮迹先审核[上游素材](https://github.com/juliy819/wuwa-gacha-tool-resources)，对新图重编码，再独立签名。两端先验签再校验目录和图片摘要。未签名、篡改、过期或旧版更新会被拒绝。
+- 打开「数据管理 → 素材管理」可以查看签名状态、补图、导入潮迹签名 ZIP、回退或清理。本次发布仅提供两端应用，独立的签名素材下载通道尚未开放。[操作说明](docs/使用说明.md#素材管理) · [审核与签名](docs/开发说明.md#素材库的来源与维护)
+- 素材检查只向固定 GitHub 渠道请求公开文件，不传 UID、个人物品列表、记录或登录凭据。断网时仍可使用内置库和已验证的缓存，素材失败不影响抽卡记录入库。
+
+<details>
+<summary>查看素材管理界面</summary>
+
+![Windows 下已验证的素材签名和回退操作](docs/images/materials-signed.png)
+
+![安卓总览的同步选项下拉菜单](docs/images/materials-options.png)
+
+</details>
+
 ## 存档和隐私
 
 潮迹仅在你发起同步时查询记录。游戏日志在本机解析，记录请求发往库洛服务，项目没有接收个人记录的服务器。
@@ -85,14 +114,13 @@ Windows 版未做代码签名。Android 版使用预览证书签名，已通过�
 
 在官网选择「工具 → 唤取记录」。Windows 上也可在同步菜单中选择「直接用云鸣潮」。如仍无法获取，可以先导入已有的 JSON 备份。Windows 还提供需要手动翻页的[画面识别入口](docs/使用说明.md)。
 
-**怎样校验安装包？**
+**新版打开后为什么没有旧档案？**
 
-下载对应的 `.sha256` 文件，在下载目录用 PowerShell 计算文件的 SHA-256，将结果与校验文件中的第一列比对。只需运行已下载文件对应的命令。
+Windows 免安装版读取 `潮迹.exe` 同目录的 `data`。从新的解压目录启动会使用独立存档，旧数据仍在原来的目录。可按上方升级步骤合并程序文件，或按账号导入旧版导出的 JSON。
 
-```powershell
-Get-FileHash -LiteralPath .\TideLedger-v1.0.2-Windows-x64.zip -Algorithm SHA256
-Get-FileHash -LiteralPath .\TideLedger-Android-1.0.0-preview.3.apk -Algorithm SHA256
-```
+**无法检查素材更新，还能同步记录吗？**
+
+可以。记录查询和素材检查分别运行。当前公开版内置 67 位角色和 128 把武器，独立签名素材下载通道尚未开放，不影响记录查询和离线统计。
 
 ## 开发与反馈
 

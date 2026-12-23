@@ -1,6 +1,9 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell, session } from 'electron'
 import path from 'node:path'
 import fs from 'node:fs'
+import { githubTransport } from './materialSession'
+import { desktopMaterials } from './materialDesktop'
+import { MaterialStore } from './materials'
 import { Ledger } from './db'
 import { check, Notice, csv, githubProfile, readArchive, type Archive, type Catalog } from './model'
 import { localCandidate, synchronize, type Step } from './sync'
@@ -12,6 +15,7 @@ const verify = process.argv.includes('--tide-selftest')
 const base = app.isPackaged ? path.dirname(process.execPath) : process.cwd()
 const root = verify ? fs.mkdtempSync(path.join(base, 'qa-')) : path.join(base, 'data')
 const profile = path.join(root, 'profile')
+const materialIO = desktopMaterials(path.join(root, 'materials'), path.join(__dirname, 'assets'), verify, githubTransport)
 fs.mkdirSync(profile, { recursive: true })
 app.setPath('userData', profile)
 app.setPath('sessionData', profile)
@@ -29,6 +33,11 @@ const pages: TablePage[] = []
 async function scanWindow() {
   check(!busy, '正在同步中')
   const cat: Catalog = JSON.parse(fs.readFileSync(path.join(__dirname, 'assets/catalog.json'), 'utf8'))
+  try {
+    const verified = new MaterialStore(materialIO)
+    await verified.load()
+    Object.assign(cat, verified.active.catalog)
+  } catch { /* The scanner always retains its offline catalog. */ }
   if (verify) {
     const page = pages.length + 1
     check(page <= 2, '测试样例到此为止')
@@ -69,6 +78,7 @@ function current() {
     ...data,
     version: app.getVersion(),
     day: ledger.get('theme') === 'day',
+    syncMaterials: ledger.get('syncMaterials') !== 'off',
     guest: JSON.parse(ledger.get('planguest') || 'null'),
   }
 }
@@ -102,6 +112,21 @@ async function confirm(b: Archive, restoring = false) {
   return a.response === 0
 }
 async function invoke(op: string, arg: any) {
+  if (op === 'material') return { material: await materialIO(arg.op,arg.key,arg.value) }
+  if (op === 'cover') {
+    check([0, 1, 2].includes(arg?.page), '无效的封面页面')
+    const key = 'cover-' + arg.page
+    if (arg.value === undefined) return { cover: ledger.get(key) }
+    check(typeof arg.value === 'string' && arg.value.length <= 4000000 &&
+      /^(?:\d{1,15}|data:image\/(?:webp|png|jpeg);base64,[a-zA-Z0-9+/]+=*|)$/.test(arg.value), '无效的封面')
+    ledger.put(key, arg.value)
+    return {}
+  }
+  if (op === 'syncMaterials') {
+    check(typeof arg === 'boolean', '素材同步选项无效')
+    ledger.put('syncMaterials', arg ? 'on' : 'off')
+    return {}
+  }
   if (op === 'theme') {
     check(typeof arg === 'boolean', '主题选项无效')
     ledger.put('theme', arg ? 'day' : 'night')
@@ -188,7 +213,11 @@ async function invoke(op: string, arg: any) {
     const ctrl = (activeSync = new AbortController())
     busy = true
     try {
-      if (verify) check(!arg && ledger.get('path') === root, '自测仅可使用隔离目录')
+      if (verify)
+        check(
+          ledger.get('path') === root && (!arg || arg === (await import('./verify')).pasteFixture),
+          '自测仅可使用隔离目录及模拟链接',
+        )
       const { book, failed, source, counts } = await synchronize({
         mode: cloudOnly ? 'cloud' : arg ? 'link' : 'auto',
         raw: arg,

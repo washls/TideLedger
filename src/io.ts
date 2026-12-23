@@ -30,6 +30,38 @@ export function parseLink(raw: string) {
   )
   return { playerId, recordId, serverId, cardPoolId, languageCode: 'zh-Hans' }
 }
+
+// Only the explicit paste flow accepts surrounding text. Cloud navigation and
+// automatic log discovery still validate each URL separately.
+export function extractRecordLink(raw: string) {
+  check(raw.length <= 65536, '粘贴内容过长，请只复制一条唤取记录链接或一段报错')
+  const text = raw
+    .replace(/\\([:/?&#=_-])/g, '$1')
+    .replace(/&(?:amp|#38|#x26);/gi, '&')
+    .replace(/[\u200b\ufeff]/g, '')
+  // A WebView error may put the Chinese text right against the URL. Keep
+  // percent escapes intact: decoding the whole URL would change field boundaries.
+  const candidates = text.matchAll(
+    /(?:^|[\s<"'(\[（【“‘：\u4e00-\u9fff])(https:\/\/[^\s<>"'\\()[\]，。；：、（）【】“”‘’\u4e00-\u9fff\x00-\x1f]+)/gi,
+  )
+  let found: { link: string; uid: string } | undefined
+  let issue = '未找到完整的国服唤取记录链接，请复制包含 HTTPS 网址的整段报错'
+  for (const [, candidate] of candidates) {
+    const link = candidate.replace(/[.,;]+$/, '')
+    let uid: string
+    try {
+      uid = parseLink(link).playerId
+    } catch (e) {
+      if (e instanceof Notice) issue = e.message
+      continue
+    }
+    check(!found || found.link === link, '检测到多条唤取记录链接，请只粘贴一条')
+    found = { link, uid }
+  }
+  check(found, issue)
+  return found
+}
+
 // Accept only ordinary readable URLs emitted by the game. Never use a pasted host as a destination.
 export function readableLink(bytes: Buffer) {
   if (bytes.length < 2) return ''

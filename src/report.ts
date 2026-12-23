@@ -1,6 +1,7 @@
 import { avg } from './math'
 import { streaks, intervals, upAvg } from './stats'
 import { label } from './model'
+import { artURL } from './materialRuntime'
 import { cat, percent, day, dec, bound, type Data } from './common'
 // Draw only presentation fields. No UID, file paths or sync details enter the canvas.
 export async function drawReport(data: Data, demo: boolean) {
@@ -51,7 +52,7 @@ export async function drawReport(data: Data, demo: boolean) {
     const src = cat[r.id]?.icon
     if (src) {
       const img = new Image()
-      img.src = 'assets/' + src
+      img.src = artURL(src)
       try {
         await img.decode()
         g.drawImage(img, 48, y - 49, 65, 65)

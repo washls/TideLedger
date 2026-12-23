@@ -1157,10 +1157,32 @@ dialog::backdrop {
 .block button {
   font-size: 13px;
 }
+.record-paste {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.record-paste input {
+  flex: 1 1 195px;
+  min-width: 0;
+}
+.record-paste button {
+  flex: 1 0 auto;
+}
+.record-paste small {
+  flex-basis: 100%;
+}
+.record-paste b {
+  color: var(--gold);
+}
 .check {
   margin: 8px 0;
   cursor: pointer;
 }
+.mat-sync-heading { display:flex; align-items:center; justify-content:space-between; gap:8px;flex-wrap:wrap; }
+.mat-sync-heading h3 {margin:0}
 .check input {
   height: auto;
   accent-color: var(--gold);
@@ -1823,4 +1845,105 @@ dialog.drawer[open] {
   .syncProgress {
     gap: 6px;
   }
+}
+
+/* Blend the old and new surfaces, including rendered charts. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(.35,0,.2,1);
+}
+:root[data-blend], :root[data-blend] *, :root[data-blend] *::before, :root[data-blend] *::after {
+  transition: color 380ms ease, background-color 420ms ease, border-color 400ms ease,
+    box-shadow 400ms ease, fill 380ms ease, stroke 380ms ease, transform 150ms ease !important;
+}
+.change-cover {
+  position: absolute;
+  z-index: 4;
+  right: 20px;
+  top: 18px;
+  gap: 7px;
+  border-radius: 20px;
+  background-color: #101820db;
+  color: #fff7e8;
+  border-color: #ffffff38;
+}
+.art > span {
+  background: #101820ce;
+  border-radius: 4px;
+  padding: 4px 9px;
+}
+.art img.cover-photo {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 35%;
+}
+.cover-old {
+  animation: old-cover 360ms ease-in-out both;
+  pointer-events: none;
+}
+.cover-new { animation: new-cover 390ms ease-out both; }
+@keyframes old-cover { to { opacity: 0; } }
+@keyframes new-cover { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .cover-old { display:none; }
+}
+.cover-picker {
+  display: grid;
+  gap: 12px;
+}
+.cover-picker .flex { justify-content: space-between; gap: 5px; }
+.cover-picker button { min-height: 44px; padding: 0 11px; }
+.cover-picker input[type=search] { width:100%; min-width: 0; }
+.cover-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px,1fr));
+  grid-auto-rows: minmax(94px, max-content);
+  align-content: start;
+  gap: 8px;
+  max-height: min(44vh, 375px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.cover-choices button {
+  position: relative;
+  padding: 6px 2px;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  white-space: normal;
+  line-height: 1.35;
+}
+.cover-choices img {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.cover-choices button[aria-pressed=true] {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: var(--tint);
+}
+.cover-choices svg { position:absolute; top:4px; right:4px; }
+.cover-choices small { grid-column: 1/-1; }
+@media (max-width: 500px) {
+  .modalInner:has(.cover-picker) { padding: 16px; }
+  .cover-picker button { padding-inline: 7px; }
+  .cover-choices button { padding-inline: 2px; }
+}
+
+::view-transition,
+::view-transition-group(root),
+::view-transition-image-pair(root),
+::view-transition-old(root),
+::view-transition-new(root) {
+  pointer-events: none;
+}
+[data-theme='day'] button.change-cover { color: #634716; }
+[data-theme='day'] .cover-choices button[aria-pressed=true] {
+  border-color: var(--gold);
+  background-color: #f6ead2;
 }

@@ -1,10 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-  package="io.github.washls.tideledger" android:versionCode="3" android:versionName="1.0.0-preview.3">
+  package="io.github.washls.tideledger" android:versionCode="10" android:versionName="1.1.0">
   <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35"/>
   <uses-permission android:name="android.permission.INTERNET"/>
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
   <application android:icon="@drawable/tide" android:label="潮迹"
     android:usesCleartextTraffic="false" android:allowBackup="false"
     android:theme="@android:style/Theme.Material.NoActionBar">
+    <provider android:name=".ApkProvider" android:authorities="io.github.washls.tideledger.updates"
+      android:exported="false" android:grantUriPermissions="true"/>
     <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
       android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|uiMode"
       android:windowSoftInputMode="adjustResize">

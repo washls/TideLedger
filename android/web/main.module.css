@@ -128,6 +128,31 @@
   margin-bottom: 10px;
 }
 
+.phone :global(label.mat-switch) { min-height:44px; padding:0; }
+.welcome :global(label.mat-switch) { justify-self:center; margin-block:-9px; }
+.syncActions, .syncPair { display:flex; align-items:center; }
+.syncPair { position:relative; }
+.syncPair > button:first-child { border-radius: var(--small) 0 0 var(--small); padding-inline: 10px 8px; }
+.syncPair > button:nth-child(2) {
+  position:relative; width:44px; padding:0; border-radius:0 var(--small) var(--small) 0;
+}
+.syncPair > button:nth-child(2)::before {
+  content:''; position:absolute; left:0; top:10px; bottom:10px; width:1px; background:currentColor; opacity:.36;
+}
+.syncPair button[aria-expanded=true] svg { transform:rotate(180deg); }
+.syncOptions {
+  position:absolute; top:calc(100% + 6px); right:0; z-index:14;
+  width:min(250px, calc(100vw - 28px)); padding:4px 15px 14px;
+  background:var(--panel); border:1px solid var(--edge); border-radius:var(--radius);
+  box-shadow:0 8px 24px #080e1d26;
+}
+.syncOptions :global(label.mat-switch) { width:100%; justify-content:space-between; flex-direction:row-reverse; color:var(--text); font-size:14px; }
+.syncOptions small { display:block; font-size:12px; }
+@media(max-width:360px){
+  .syncActions > button:first-child { padding: 0 8px; }
+  .syncActions > button:first-child svg { display:none; }
+  .syncPair > button:first-child { gap:4px; padding-inline:8px; }
+}
 .heading button {
   padding: 6px 12px;
 }
@@ -263,6 +288,19 @@
 }
 .menu input:not([type='checkbox']) {
   width: 100%;
+}
+.menu :global(.record-paste) {
+  margin-top: 0;
+  gap: 12px;
+}
+.menu :global(.record-paste) input {
+  flex-basis: 100%;
+}
+.menu :global(.record-paste) small {
+  order: 1;
+}
+.menu :global(.record-paste) button {
+  order: 2;
 }
 .menu input[type='checkbox'] {
   height: 20px;
@@ -501,4 +539,20 @@
     gap: 4px;
     flex-wrap: wrap;
   }
+}
+
+.cover img:global(.cover-photo) {
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+  object-position: 60% 35%;
+}
+.cover:before { pointer-events: none; }
+.welcome .cover button:global(.change-cover) {
+  inset: 12px auto auto 12px;
+  min-height: 44px;
+  font-size: 13px;
+  padding-inline: 13px;
+  border-radius: 22px;
 }

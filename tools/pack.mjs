@@ -49,6 +49,7 @@ fs.copyFileSync('_work/PageReader.exe', out + '/resources/PageReader.exe')
 for (const file of ['使用说明.md', '第三方说明.md'])
   fs.copyFileSync(path.join('docs', file), path.join(out, file))
 for (const file of [
+  'fflate/LICENSE',
   'react/LICENSE',
   'react-dom/LICENSE',
   'lucide-react/LICENSE',

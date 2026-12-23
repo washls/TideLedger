@@ -5,11 +5,13 @@ import { Ledger } from './db'
 import { sample } from './stats'
 import { Catalog } from './model'
 import assert from 'node:assert/strict'
+export const pasteFixture =
+  'https://aki-gm-resources.aki-game.com/aki/gacha/index.html#/record?svr_id=fixture&player_id=100000001&record_id=mock&resources_id=trial&platform=Android'
 export async function verifyWindow(w: BrowserWindow, dir: string, db: Ledger) {
   const timer = setTimeout(() => {
     fs.writeFileSync(path.join(dir, 'error.txt'), 'QA time limit')
     w.close()
-  }, 91000)
+  }, 150000)
   const wc = w.webContents,
     log: any[] = [],
     errors: string[] = []
@@ -32,7 +34,7 @@ export async function verifyWindow(w: BrowserWindow, dir: string, db: Ledger) {
   const snap = async (name: string) => {
     await pause(560)
     const facts = await js(
-      `(()=>({size:[innerWidth,innerHeight,devicePixelRatio],title:document.querySelector('h1')?.textContent,charts:document.querySelectorAll('.plot canvas, .pull-history svg').length,overflow:[...document.querySelectorAll('header,main,footer,.panel,.shell,.kpis,.paneltop,button,.heading,.modalInner,.summaryList,.accountRow,.accountList,.accounts')].filter(el=>el.scrollWidth>el.clientWidth+3).map(x=>x.className+':'+x.scrollWidth+' / '+x.clientWidth),broken:[...document.images].filter(i=>i.complete&&!i.naturalWidth).length}))()`,
+      `(()=>({size:[innerWidth,innerHeight,devicePixelRatio],title:document.querySelector('h1')?.textContent,charts:document.querySelectorAll('.plot canvas, .pull-history svg, .month-bars').length,overflow:[...document.querySelectorAll('header,main,footer,.panel,.shell,.kpis,.paneltop,button,.heading,.modalInner,.summaryList,.accountRow,.accountList,.accounts')].filter(el=>el.scrollWidth>el.clientWidth+3).map(x=>x.className+':'+x.scrollWidth+' / '+x.clientWidth),broken:[...document.images].filter(i=>i.complete&&!i.naturalWidth).length}))()`,
     )
     await Promise.race([
       js(
@@ -52,6 +54,39 @@ export async function verifyWindow(w: BrowserWindow, dir: string, db: Ledger) {
   }
   await pause(450)
   await snap('welcome')
+  await click('总览换图')
+  await snap('cover-picker')
+  assert.ok(await js("Array.from(document.querySelectorAll('.cover-choices button')).every(el=>el.scrollHeight<=el.clientHeight+1)"))
+  await click('绯雪')
+  await pause(490)
+  assert.equal(db.get('cover-0'), '1108')
+  await click('五星图鉴')
+  await click('图鉴换图')
+  await click('忌炎')
+  await pause(450)
+  assert.equal(db.get('cover-1'), '1404')
+  await click('抽卡分析')
+  await click('分析换图')
+  await js(`(async()=>{
+    const data=new DataTransfer()
+    const canvas=document.createElement('canvas')
+    canvas.width=canvas.height=64
+    canvas.getContext('2d').fillRect(0,0,64,64)
+    data.items.add(new File([await new Promise(r=>canvas.toBlob(r))],'test.png',{type:'image/png'}))
+    const input=document.querySelector('.cover-picker input[type=file]')
+    input.files=data.files
+    input.dispatchEvent(new Event('change',{bubbles:true}))
+  })()`)
+  await pause(650)
+  assert.ok(db.get('cover-2').startsWith('data:image/webp;base64,'))
+  await click('唤取总览')
+  await snap('cover-saved')
+  assert.ok(await js("document.querySelector('.art img').src.endsWith('1108.webp')"))
+  await click('总览换图')
+  await click('恢复默认')
+  await pause(500)
+  assert.equal(db.get('cover-0'), '')
+  assert.equal(db.get('cover-1'), '1404')
   assert.equal(
     await js("document.querySelector('footer .end > span')?.innerText"),
     '潮迹　v' +
@@ -73,16 +108,62 @@ export async function verifyWindow(w: BrowserWindow, dir: string, db: Ledger) {
   await click('关闭')
   await click('切换至日间模式')
   await snap('day-welcome')
+  await click('数据管理')
+  await click('素材管理')
+  await snap('materials-day')
+  async function selectMaterial(data:Buffer) {
+    await js('window.qaChunks=[]')
+    for(let i=0;i<data.length;i+=1024*1024) {
+      const chunk=data.subarray(i,i+1024*1024).toString('base64')
+      await js("window.qaChunks.push(Uint8Array.from(atob('"+chunk+"'),c=>c.charCodeAt(0)))")
+    }
+    await js(`(()=>{
+      const files=new DataTransfer()
+      files.items.add(new File(window.qaChunks,'catalog.zip',{type:'application/zip'}))
+      delete window.qaChunks
+      const target=document.querySelector('.material-panel input')
+      target.files=files.files
+      target.dispatchEvent(new Event('change',{bubbles:true}))
+    })()`)
+    await pause(200)
+    for(let i=0;i<100 && await js("document.querySelector('.mat-actions button').disabled");i++)await pause(150)
+  }
+  await selectMaterial(Buffer.alloc(64,65))
+  assert.match(await js("document.querySelector('.mat-status').textContent"),/签名/)
+  await snap('materials-refused')
+  const approved=path.join(dir,'..','tide-selftest.zip')
+  if(fs.existsSync(approved) && fs.statSync(approved).size<=64*1024*1024){
+    await selectMaterial(fs.readFileSync(approved))
+    await snap('materials-updated')
+    assert.match(await js("document.querySelector('.mat-title').textContent"),/签名已验证/)
+    await click('回退到上一版素材')
+    await pause(200)
+    assert.match(await js("document.querySelector('.mat-title').textContent"),/内置素材/)
+  }
+  await click('清理素材缓存')
+  await click('确认清理')
+  await pause(150)
+  assert.match(await js("document.querySelector('.mat-title').textContent"),/内置素材/)
+  assert.ok(db.get('cover-2').startsWith('data:image/webp;base64,'))
+  await click('关闭')
   assert.equal(db.get('theme'), 'day')
   await click('切换至夜间模式')
   await click('同步方式')
   await snap('sync')
+  assert.equal(await js("document.querySelector('dialog .mat-switch input').checked"),true)
+  await js("document.querySelector('dialog .mat-switch').click()")
+  await pause(160)
+  assert.equal(db.get('syncMaterials'),'off')
   await click('关闭')
   // Failed local lookup is exercised against an empty fixture, never the installed game.
   fs.writeFileSync(path.join(dir, 'Client.log'), 'no record url in this fixture')
   db.put('path', dir)
   await click('同步记录')
   await snap('unavailable')
+  assert.equal(await js("document.querySelector('dialog .mat-switch input').checked"),false)
+  await js("document.querySelector('dialog .mat-switch').click()")
+  await pause(160)
+  assert.equal(db.get('syncMaterials'),'on')
   assert.ok(
     await js("document.querySelector('[role=alert]')?.textContent.includes('已找到 Client.log')"),
   )
@@ -131,6 +212,20 @@ export async function verifyWindow(w: BrowserWindow, dir: string, db: Ledger) {
   await click('抽卡分析')
   await snap('analysis')
   assert.equal(log.at(-1).charts, 3)
+  const monthlyArt = () => js("document.querySelector('.month-art')?.alt")
+  assert.equal(await monthlyArt(), '绯雪')
+  await click('上个月')
+  assert.equal(await monthlyArt(), '爱弥斯')
+  assert.equal(await js("document.querySelector('.month-values div:last-child b').textContent"), '52.3抽')
+  await js("document.querySelector('.month-report').scrollIntoView({ block: 'center' })")
+  await snap('monthly')
+  await js("document.querySelectorAll('.month-person')[1].click()")
+  await pause(130)
+  assert.equal(await monthlyArt(), '长离')
+  await js("document.querySelector('.month-bar[aria-pressed=true]').dispatchEvent(new KeyboardEvent('keydown',{key:'Home',bubbles:true}))")
+  await pause(130)
+  assert.equal(await js("document.querySelector('.month-empty')?.textContent"), '本月未获得五星')
+  await js("document.querySelector('main').scrollTo(0, 0)")
   assert.equal(await js("document.querySelector('.pull-stat b').textContent"), '54.5%')
   await js("document.querySelector('.pull-person[aria-label^=绯雪]').click()")
   await pause(120)
@@ -269,6 +364,33 @@ export async function verifyWindow(w: BrowserWindow, dir: string, db: Ledger) {
   await js("document.querySelector('.summaryLink').click()")
   await snap('day-result')
   assert.equal(db.state().book?.draws.length, b.draws.length + 1)
+  assert.equal(await js("document.querySelectorAll('.summaryList>div').length"), 13)
+  await click('关闭')
+  await click('清除提示')
+  await click('同步方式')
+  const errorPage =
+    '网页无法打开\n位于 ' +
+    pasteFixture.replace('https:', 'https\\:') +
+    ' 的网页无法加载，因为：\nnet::ERR_INTERNET_DISCONNECTED'
+  const paste = (text: string) =>
+    js(
+      '(()=>{const clip=new DataTransfer();clip.setData("text/plain",' +
+        JSON.stringify(text) +
+        ');document.querySelector(".record-paste input").dispatchEvent(new ClipboardEvent("paste",{bubbles:true,cancelable:true,clipboardData:clip}))})()',
+    )
+  await paste(errorPage + '\n' + pasteFixture.replace('100000001', '100000002'))
+  await pause(100)
+  assert.ok(await js("document.querySelector('.record-paste button').disabled"))
+  await paste(errorPage)
+  await pause(100)
+  assert.ok(await js("document.querySelector('.record-paste').innerText.includes('10••••001')"))
+  await js("document.querySelector('.record-paste').scrollIntoView({block:'center'})")
+  await snap('paste')
+  await js("document.querySelector('.record-paste button').click()")
+  await pause(450)
+  assert.equal(db.state().book?.draws.length, b.draws.length + 1)
+  await js("document.querySelector('.summaryLink').click()")
+  assert.ok(await js("document.querySelector('.modalInner').innerText.includes('唤取链接')"))
   assert.equal(await js("document.querySelectorAll('.summaryList>div').length"), 13)
   await click('关闭')
   await click('清除提示')

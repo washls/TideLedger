@@ -1,3 +1,4 @@
+import { artURL } from './materialRuntime'
 import React, { useMemo, useState } from 'react'
 import {
   GalleryHorizontalEnd,
@@ -76,7 +77,7 @@ export function Home({
             return (
               <button key={g.k} className="pool" onClick={() => browse(g.k)}>
                 {recent ? (
-                  <Avatar id={recent.id} large />
+                  <Avatar id={recent.id} name={recent.name} large />
                 ) : (
                   <div className="avatar big">
                     {[2, 4, 9, 11, 13].includes(g.n) ? <Swords /> : <UsersRound />}
@@ -85,7 +86,9 @@ export function Home({
                 <div className="grow">
                   <div className="flex">
                     <strong>{label(g.k)}</strong>
-                    {state && <span className={'badge ' + (g.guarantee ? 'good' : '')}>{state}</span>}
+                    {state && (
+                      <span className={'badge ' + (g.guarantee ? 'good' : '')}>{state}</span>
+                    )}
                     <b className="end">
                       {g.low ? '≥' : ''}
                       {g.pity}
@@ -253,22 +256,9 @@ export function Gallery({
       ) : view === 0 ? (
         <div className="grid">
           {list.map((r) => {
-            const item = cat[r.id],
-              image = item?.portrait || item?.icon
             return (
               <button key={r.no} className={'card star' + r.star} onClick={() => open(r)}>
-                {image ? (
-                  <span className="frame">
-                    <img
-                      className={item?.portrait ? 'portrait' : 'weapon'}
-                      src={'assets/' + image}
-                      alt=""
-                      loading="eager"
-                    />
-                  </span>
-                ) : (
-                  <span className="fallback">{r.name[0]}</span>
-                )}
+                <GalleryArt row={r} />
                 <div className="over">
                   <span>{'✦'.repeat(r.star)}</span>
                   <Badge r={r} />
@@ -290,7 +280,7 @@ export function Gallery({
         <div className="panel">
           {list.map((r) => (
             <button key={r.no} className="barrow" onClick={() => open(r)}>
-              <Avatar id={r.id} />
+              <Avatar id={r.id} name={r.name} />
               <strong>{r.name}</strong>
               <div className="grow">
                 <div className="flex">
@@ -355,6 +345,29 @@ export function Gallery({
   )
 }
 
+function GalleryArt({ row }: { row: Row }) {
+  const item = cat[row.id]
+  const [failed, fail] = useState('')
+  const [badIcon, failIcon] = useState('')
+  const portrait = item?.portrait && artURL(item.portrait)
+  const icon = item?.icon && artURL(item.icon)
+  const large = portrait && portrait !== failed
+  const src = large ? portrait : icon && icon !== badIcon && icon
+  return src ? (
+    <span className="frame">
+      <img
+        className={large ? 'portrait' : 'weapon'}
+        src={src}
+        alt=""
+        loading="eager"
+        onError={() => (large ? fail(src) : failIcon(src))}
+      />
+    </span>
+  ) : (
+    <span className="fallback">{Array.from(row.name)[0]}</span>
+  )
+}
+
 export function Detail({ d, r, close }: { d: Data; r: Row; close: () => void }) {
   const other = paired(cat, r.id),
     item = cat[r.id],
@@ -376,14 +389,16 @@ export function Detail({ d, r, close }: { d: Data; r: Row; close: () => void }) 
         </div>
         <small>
           {v.time}
-          {v.loss ? '　' + v.loss.name + ' ' + bound(v.loss) + ' 抽 + 本次 ' + bound(v) + ' 抽' : ''}
+          {v.loss
+            ? '　' + v.loss.name + ' ' + bound(v.loss) + ' 抽 + 本次 ' + bound(v) + ' 抽'
+            : ''}
         </small>
       </div>
     ))
   return (
     <Modal title="获取档案" close={close} side>
       <div className="detailHead">
-        <Avatar id={r.id} large />
+        <Avatar id={r.id} name={r.name} large />
         <div>
           <h2>{r.name}</h2>
           <small>
@@ -397,7 +412,12 @@ export function Detail({ d, r, close }: { d: Data; r: Row; close: () => void }) 
             ['完整均耗', dec(avg(ca.filter((v) => v.full).map((v) => v.cost)))],
             ['单项总抽', (ca.some((x) => !x.full) ? '≥' : '') + price(ca)],
             ...(other
-              ? [['含配套合计', (both.some((x) => !x.full) ? '≥' : '') + price(both)] as [string, string]]
+              ? [
+                  ['含配套合计', (both.some((x) => !x.full) ? '≥' : '') + price(both)] as [
+                    string,
+                    string,
+                  ],
+                ]
               : []),
           ]}
         />

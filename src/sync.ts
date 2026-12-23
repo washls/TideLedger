@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { Notice, check, pools } from './model'
-import { parseLink, readableLink, request } from './io'
+import { extractRecordLink, parseLink, readableLink, request } from './io'
 
 export const cloudHome = 'https://mc.kurogames.com/cloud/index.html#/'
 // Electron embeds the localized product name in packaged builds. The login SDK
@@ -168,7 +168,7 @@ export async function synchronize(config: SyncOptions) {
     const all = await request(raw, config.fetcher, (n) => state(source, n), config.signal)
     return { ...all, source }
   }
-  if (config.mode === 'link') return run(config.raw || '', '唤取链接')
+  if (config.mode === 'link') return run(extractRecordLink(config.raw || '').link, '唤取链接')
   let reason = ''
   if (config.mode === 'auto') {
     check(!config.signal?.aborted, '已取消同步')

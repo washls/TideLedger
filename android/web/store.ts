@@ -16,6 +16,7 @@ export type Ledger = {
   accounts: { book: Archive; previous?: Archive; alias: string }[]
   plan: Plan
   day: boolean
+  syncMaterials?: boolean
 }
 
 export function parseFile(text: string) {
@@ -41,7 +42,7 @@ export function loadLedger(raw: string): Ledger {
     return { book, previous, alias: typeof a.alias === 'string' ? a.alias.slice(0, 24) : '' }
   })
   check(ids.size === 0 ? d.active === '' : ids.has(d.active), '当前账号无效')
-  return { version: 1, accounts, active: d.active, plan: planData(d.plan), day: !!d.day }
+  return { version: 1, accounts, active: d.active, plan: planData(d.plan), day: !!d.day, ...(d.syncMaterials===false?{syncMaterials:false}:{}) }
 }
 export function combine(d: Ledger, incoming: Archive) {
   check(uidOK(incoming.uid), '无法保存演示档案')

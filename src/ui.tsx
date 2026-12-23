@@ -14,7 +14,6 @@ import {
   FileDown,
   ShieldCheck,
   ImageDown,
-  Link,
   ChevronDown,
   ChevronRight,
   UserRound,
@@ -32,15 +31,22 @@ import { type Plan, type State, initial, label, pools, uidOK } from './model'
 import type { Step } from './sync'
 import type { TableReview } from './visible'
 import { analyze, type Row, sample } from './stats'
-import { Modal, cat, day, GithubLink } from './common'
+import { Modal, day, GithubLink } from './common'
 import { Home, Gallery, Detail } from './records'
 import { Analysis, Planner } from './analysis'
 import { Accounts } from './accounts'
+import { RecordPaste } from './RecordPaste'
+import { Cover } from './Cover'
+import { offlineCatalog, setupMaterials, updateMaterials, useMaterials } from './materialRuntime'
+import { MaterialEntry, MaterialNotice, MaterialPanel, MaterialSwitch } from './MaterialPanel'
+import { changeTheme } from './appearance'
 import { drawReport } from './report'
 import './style.css'
-type Snapshot = State & { guest?: Plan; day: boolean; version: string }
+type Snapshot = State & { guest?: Plan; day: boolean; version: string; syncMaterials:boolean }
 type Summary = { source: string; counts: (number | null)[]; added: number; read: number }
 type Result = {
+  material?: string
+  cover?: string
   state?: Snapshot
   msg?: string
   error?: string
@@ -60,14 +66,19 @@ const nav = ['唤取总览', '五星图鉴', '抽卡分析', '目标规划']
 const icons = [LayoutDashboard, BookOpen, ChartNoAxesCombined, Calculator]
 const local = (s: string) => new Date(s).toLocaleString('zh-CN', { hour12: false })
 const mask = (u: string) => u.slice(0, 2) + '••••' + u.slice(-3)
+setupMaterials(async (op,key,value='')=>{
+  const result=await window.tide.invoke('material',{op,key,value})
+  if(typeof result.material!=='string')throw Error('素材操作失败')
+  return result.material
+})
 function App() {
+  const {library}=useMaterials()
   const [state, set] = useState<Snapshot>(),
     [demo, Demo] = useState(false),
     [page, Page] = useState(0),
     [filter, Filter] = useState('')
   const [detail, DetailRow] = useState<Row>(),
     [modal, M] = useState(''),
-    [url, U] = useState(''),
     [busy, B] = useState(false),
     [error, Err] = useState(''),
     [toast, T] = useState(''),
@@ -81,7 +92,7 @@ function App() {
   }
   async function flipTheme() {
     const old = light
-    applyTheme(!old)
+    changeTheme(() => applyTheme(!old))
     const res = await window.tide.invoke('theme', !old)
     if (res.error) {
       applyTheme(old)
@@ -93,8 +104,8 @@ function App() {
     [owner, Owner] = useState(''),
     [checked, Checked] = useState(false)
   const main = useRef<HTMLElement>(null)
-  const book = useMemo(() => (demo ? sample(cat) : state?.book), [demo, state])
-  const d = useMemo(() => (book ? analyze(book, cat) : undefined), [book])
+  const book = useMemo(() => (demo ? sample(offlineCatalog) : state?.book), [demo, state])
+  const d = useMemo(() => (book ? analyze(book, library.catalog) : undefined), [book,library])
   const id = book?.uid || 'guest',
     plan =
       plans[id] ??
@@ -121,7 +132,6 @@ function App() {
       Checked(false)
       void window.tide.invoke('discard')
     }
-    U('')
     Err('')
     M(name)
   }
@@ -135,9 +145,10 @@ function App() {
     B(true)
     const syncOp = op === 'sync' || op === 'cloud' || op === 'newCloud'
     if (syncOp) {
+      if (state?.syncMaterials) void updateMaterials('auto')
       T('')
       StepNow({
-        phase: op !== 'sync' ? '检查云鸣潮登录状态' : '检查本机日志',
+        phase: op !== 'sync' ? '检查云鸣潮登录状态' : arg ? '唤取链接' : '检查本机日志',
         done: 0,
         total: pools.length - 1,
       })
@@ -205,6 +216,16 @@ function App() {
     }
   }, [toast])
   if (!state) return <div className="splash">{toast || '正在打开本地存档…'}</div>
+  const materialSwitch = <MaterialSwitch enabled={state.syncMaterials} disabled={busy} onChange={async (enabled)=>{
+    set({...state, syncMaterials:enabled})
+    try {
+      const res=await window.tide.invoke('syncMaterials',enabled)
+      if(res.error)throw Error()
+    } catch {
+      set(prev=>prev && {...prev,syncMaterials:!enabled})
+      T('素材同步设置未能保存')
+    }
+  }}/>
   const exportImage = async () => {
     if (d) {
       T('正在生成脱敏长图…')
@@ -342,8 +363,10 @@ function App() {
             <section className="welcome">
               <div className="art">
                 <div className="orbit" />
-                <img src="assets/portraits/1505.webp" alt="守岸人" />
-                <span>守岸人　/　衍射</span>
+                <Cover page={page}
+                  read={async () => (await window.tide.invoke('cover', { page })).cover || ''}
+                  save={async (value) => !(await window.tide.invoke('cover', { page, value })).error}
+                />
               </div>
               <div className="intro">
                 <div className="kicker">TIDE LEDGER　 /　唤取档案</div>
@@ -368,6 +391,7 @@ function App() {
                   </button>
                 </div>
                 <div className="flex links">
+                  {materialSwitch}
                   <button className="text" disabled={busy} onClick={sync}>
                     粘贴记录链接
                   </button>
@@ -470,11 +494,12 @@ function App() {
         </span>
       </footer>
       {!modal && progress}
-      {detail && d && <Detail d={d} r={detail} close={() => DetailRow(undefined)} />}
+      {!modal&&!detail&&<MaterialNotice />}
+      {detail && d && <Detail d={d} r={d.rows[detail.no-1]??detail} close={() => DetailRow(undefined)} />}
       {!!modal && (
         <Modal
           title={
-            modal === 'accounts'
+            modal === 'materials' ? '素材管理' : modal === 'accounts'
               ? '切换账号'
               : modal === 'result'
                 ? '本次同步结果'
@@ -489,8 +514,9 @@ function App() {
           }}
         >
           {progress}
-          {modal === 'accounts' ? (
-            <Accounts accounts={state.accounts} active={state.active} busy={busy} perform={action} />
+          {(modal==='sync'||modal==='result')&&<MaterialNotice inline/>}
+          {modal === 'materials' ? <><MaterialPanel enabled={state.syncMaterials}/>{materialSwitch}</> : modal === 'accounts' ? (
+            <><Accounts accounts={state.accounts} active={state.active} busy={busy} perform={action} />{materialSwitch}</>
           ) : modal === 'result' && summary ? (
             <>
               <h3>
@@ -631,30 +657,17 @@ function App() {
                 </p>
               )}
               <div className="block prioritySync">
-                <h3>一键同步全部卡池</h3>
+                <div className="mat-sync-heading"><h3>一键同步全部卡池</h3>{materialSwitch}</div>
                 <small>
                   {state.path || '自动查找本机游戏目录'}
                   　·　官网会话按账号保存在本机，重启后可继续使用。
                 </small>
                 <div className="flex">
-                  <button
-                    disabled={busy}
-                    className="primary"
-                    onClick={() => {
-                      U('')
-                      action('sync', '')
-                    }}
-                  >
+                  <button disabled={busy} className="primary" onClick={() => action('sync', '')}>
                     <RefreshCw size={16} />
                     本机优先同步
                   </button>
-                  <button
-                    disabled={busy}
-                    onClick={() => {
-                      U('')
-                      action('cloud')
-                    }}
-                  >
+                  <button disabled={busy} onClick={() => action('cloud')}>
                     <Cloud size={16} />
                     直接用云鸣潮
                   </button>
@@ -681,30 +694,8 @@ function App() {
                 </span>
                 <ChevronRight size={17} />
               </button>
-              <h3>使用已有记录链接</h3>
-              <p className="note">
-                临时链接仅在本次请求中使用，直接连接库洛记录服务。请勿把链接分享给他人。
-              </p>
-              <div className="flex">
-                <input
-                  type="password"
-                  className="grow"
-                  autoComplete="off"
-                  value={url}
-                  onChange={(e) => U(e.target.value)}
-                  placeholder="粘贴国服唤取记录完整链接"
-                />
-                <button
-                  disabled={!url.trim() || busy}
-                  onClick={() => {
-                    action('sync', url.trim())
-                    U('')
-                  }}
-                >
-                  <Link size={14} />
-                  读取
-                </button>
-              </div>
+              <h3>粘贴记录链接或整段报错</h3>
+              {!busy && <RecordPaste submit={(link) => action('sync', link)} />}
               <div className="block">
                 <h3>已有逐抽存档</h3>
                 <small>支持潮迹、WaveTools 和 Wuwa Gacha Tool 导出的逐抽 JSON。</small>
@@ -749,6 +740,7 @@ function App() {
                     <button onClick={() => action('csv', id)}>导出 CSV</button>
                   </>
                 )}
+                <MaterialEntry open={()=>pop('materials')} />
                 <button onClick={() => action('folder')}>
                   <FolderOpen size={15} />
                   数据目录

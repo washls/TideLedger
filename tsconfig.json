@@ -12,5 +12,5 @@
     "types": ["node", "react", "react-dom"],
     "noEmit": true
   },
-  "include": ["src", "tests"]
+  "include": ["src", "tests","tools/material-pipeline.ts"]
 }

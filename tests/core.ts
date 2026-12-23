@@ -1,3 +1,5 @@
+import './materials'
+import './material-upgrade'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -17,7 +19,7 @@ import {
 } from '../src/model'
 import { rate, calculate, expectation, five, sum, percentile, character } from '../src/math'
 import { analyze, streaks, monthly, sample, intervals, paired } from '../src/stats'
-import { readableLink, parseLink, request } from '../src/io'
+import { extractRecordLink, readableLink, parseLink, request } from '../src/io'
 import {
   localCandidate,
   scanLogs,
@@ -163,6 +165,36 @@ test('原始记录跨月趋势补零', () => {
     [1, 0, 1],
   )
 })
+test('每月唤取 · 跨年补零、首金下限与同秒重复五星', () => {
+  const a = analyze({
+    ...ten,
+    complete: [],
+    draws: [
+      { ...r('1102'), time: '2025-12-31 23:59:59' },
+      r('1503'), r('1409'), r('1409'),
+    ],
+  }, cat)
+  const m = monthly(a.rows)
+  assert.equal(m.length, 13)
+  assert.equal(m[0][0], '2025-12')
+  assert.deepEqual(m[1], ['2026-01', { n: 0, golds: [] }])
+  const last = m.at(-1)![1]
+  assert.equal(last.n, 3)
+  assert.deepEqual(last.golds.map(v => v.no), [2, 3, 4])
+  assert.equal(last.golds[0].known, false)
+  assert.equal(last.golds[0].interval, 2)
+  assert.deepEqual(intervals(last.golds), [1, 1])
+  assert.deepEqual(monthly([]), [])
+})
+test('每月唤取 · 月报按出金月份计算跨月抽数，不混入其他卡池', () => {
+  const months = monthly(analyze(demo, cat).rows.filter(r => r.k === '1'))
+  const nov = months.find(([date]) => date === '2026-11')![1]
+  assert.equal(nov.n, 100)
+  assert.deepEqual(nov.golds.map(r => r.name), ['维里奈', '长离', '爱弥斯'])
+  assert.deepEqual(intervals(nov.golds), [69, 26, 62])
+  const special = analyze({ ...ten, complete: ['7'], draws: [r('1409', 7)] }, cat)
+  assert.deepEqual(intervals(monthly(special.rows)[0][1].golds), [])
+})
 test('同秒顺序冲突拒绝，避免覆盖', () =>
   assert.throws(() => mergeDraws(draws, draws.slice().reverse()), /冲突/))
 test('版本化 JSON 往返，CSV 带 BOM 及防公式处理', () => {
@@ -182,11 +214,11 @@ test('SQLite 多 UID、重启、增量去重、备份与恢复', () => {
   assert.equal(db.import(ten, '重试'), 0)
   const copy = db.state().backups[0]
   assert.equal(db.import({ ...ten, draws: [...draws, r('1603')] }, '增量'), 1)
-  db.import({ ...ten, uid: '178912345' }, '切换')
+  db.import({ ...ten, uid: '100000002' }, '切换')
   db.savePlan(ten.uid, { ...initial, star: 1700 })
   db.close()
   db = new Ledger(dir)
-  assert.equal(db.state().active, '178912345')
+  assert.equal(db.state().active, '100000002')
   assert.equal(db.book(ten.uid)?.draws.length, 11)
   assert.equal(db.book(ten.uid)?.plan?.star, 1700)
   db.import(db.loadSnapshot(copy), '恢复', true)
@@ -210,6 +242,49 @@ test('拒绝外部域名、非 HTTPS 及缺失参数', () => {
     url.split('?')[0],
   ])
     assert.throws(() => parseLink(x))
+})
+const androidLink =
+  'https://aki-gm-resources.aki-game.com/aki/gacha/index.html#/record?svr_id=cn&player_id=123456789&lang=zh-Hans&gacha_id=100001&gacha_type=1&svr_area=cn&record_id=fixture%2Btest&resources_id=pool&platform=Android'
+const webError =
+  '网页无法打开\\\r\n位于 ' +
+  androidLink.replace('https:', 'https\\:') +
+  ' 的网页无法加载，因为：\\\r\n\\\r\nnet::ERR_INTERNET_DISCONNECTED'
+test('粘贴 · 识别中英文网页报错、转义符和 HTML 实体，保留编码参数', () => {
+  for (const raw of [
+    androidLink,
+    webError,
+    webError.replaceAll(' ', '').replaceAll('\r\n', ''),
+    'The webpage at ' + androidLink.replaceAll('/', '\\/') + ' could not be loaded.',
+    '位于「 ' + androidLink.replaceAll('&', '&amp;') + ' 」的网页',
+    '记录：' + androidLink.replaceAll('&', '\\&').replaceAll('_', '\\_') + '。',
+    '[' + androidLink + '](' + androidLink + ')',
+    'https://example.org/\n' + androidLink + '\nnet::ERR_FAILED',
+  ]) {
+    const result = extractRecordLink(raw)
+    assert.deepEqual(result, { link: androidLink, uid: ten.uid })
+    assert.equal(parseLink(result.link).recordId, 'fixture+test')
+  }
+  assert.equal(extractRecordLink(url).link, url)
+  assert.throws(() => parseLink(webError))
+  assert.ok(!historyPage(webError))
+})
+test('粘贴 · 拒绝伪造、残缺、超长或混合账号的文本，不在异常里返回凭据', () => {
+  for (const raw of [
+    '网页无法打开\nnet::ERR_INTERNET_DISCONNECTED',
+    androidLink.replace('https:', 'http:'),
+    androidLink.replace('aki-game.com', 'aki-game.com.invalid'),
+    androidLink.replace('https://', 'https://test@'),
+    androidLink.replace('player_id=1', 'player_id=2'),
+    androidLink.replace('resources_id=', 'missing='),
+    'https://invalid.example/?url=' + androidLink,
+    webError + '\n' + androidLink.replace(ten.uid, '100000002'),
+    webError + '\n' + androidLink.replace('fixture', 'another'),
+    webError + '.'.repeat(65536),
+  ])
+    assert.throws(
+      () => extractRecordLink(raw),
+      (e: Error) => !/fixture|123456789|record_id/.test(e.message),
+    )
 })
 test('模拟库洛服务，13 个池，倒序、部分失败与临时链接不落盘', async () => {
   let calls = 0
@@ -584,6 +659,50 @@ const syncMock = () => {
   }
   return { options, events }
 }
+test('粘贴 · 仅向固定接口依次查询 13 池，不打开云鸣潮、不保存原文', async () => {
+  const { options, events } = syncMock()
+  const calls: number[] = []
+  const result = await synchronize({
+    ...options,
+    mode: 'link',
+    raw: webError,
+    active: ten.uid,
+    fetcher: async (dest, opt) => {
+      assert.equal(dest, 'https://gmserver-api.aki-game2.com/gacha/record/query')
+      const args = JSON.parse(String(opt?.body))
+      calls.push(+args.cardPoolType)
+      assert.deepEqual(args, { ...parseLink(androidLink), cardPoolType: String(calls.length) })
+      return fakeOnline(dest, opt)
+    },
+  })
+  assert.deepEqual(events, [])
+  assert.deepEqual(
+    calls,
+    Array.from({ length: 13 }, (_, i) => i + 1),
+  )
+  assert.equal(result.counts.length, 13)
+  assert.equal(result.failed.length, 0)
+  assert.doesNotMatch(JSON.stringify(result), /fixture|record_id|ERR_INTERNET/)
+})
+test('粘贴 · 混合链接或取消切换账号时不发请求，不回退到云端', async () => {
+  const { options, events } = syncMock()
+  let sent = 0
+  const config = {
+    ...options,
+    mode: 'link' as const,
+    raw: webError,
+    active: '100000009',
+    approve: async () => false,
+    fetcher: async () => {
+      sent++
+      return Response.json({ code: -1 })
+    },
+  }
+  await assert.rejects(synchronize(config), /取消切换/)
+  await assert.rejects(synchronize({ ...config, raw: webError + '\n' + url }), /多条/)
+  assert.equal(sent, 0)
+  assert.deepEqual(events, [])
+})
 test('同步 · 有效会话进度直接进入各池，官网要求登录时才报告等待', async () => {
   const { options } = syncMock()
   const steps: string[] = []

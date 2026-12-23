@@ -1,14 +1,18 @@
 import React, { useEffect, useRef } from 'react'
 import { X, UserRound, Swords, ChevronRight, ArrowUpRight } from 'lucide-react'
 import * as echarts from 'echarts/core'
-import { BarChart, LineChart } from 'echarts/charts'
-import { TooltipComponent, GridComponent, LegendComponent, MarkLineComponent } from 'echarts/components'
+import { LineChart } from 'echarts/charts'
+import {
+  TooltipComponent,
+  GridComponent,
+  LegendComponent,
+  MarkLineComponent,
+} from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
-import catalog from '../assets/catalog.json'
+import { cat, artURL } from './materialRuntime'
 import { type Row, analyze } from './stats'
-import { type Catalog, label, githubProfile } from './model'
+import { label, githubProfile } from './model'
 echarts.use([
-  BarChart,
   LineChart,
   TooltipComponent,
   GridComponent,
@@ -16,7 +20,7 @@ echarts.use([
   MarkLineComponent,
   CanvasRenderer,
 ])
-export const cat: Catalog = catalog as Catalog
+export { cat }
 export type Data = ReturnType<typeof analyze>
 export const num = (n: number) => n.toLocaleString('en-US')
 export const dec = (n: number | null) => (n == null ? '暂无' : n.toFixed(1))
@@ -34,12 +38,24 @@ export function GithubLink() {
     </a>
   )
 }
-export function Avatar({ id, large = false }: { id: string; large?: boolean }) {
+export function Avatar({
+  id,
+  name,
+  large = false,
+}: {
+  id: string
+  name?: string
+  large?: boolean
+}) {
   const item = cat[id]
+  const src = item?.icon ? artURL(item.icon) : ''
+  const [broken, fail] = React.useState('')
   return (
     <span className={'avatar' + (large ? ' big' : '')}>
-      {item?.icon ? (
-        <img loading="lazy" src={'assets/' + item.icon} alt="" />
+      {src && broken !== src ? (
+        <img loading="lazy" src={src} alt="" onError={() => fail(src)} />
+      ) : name || item?.name ? (
+        <b>{Array.from(name || item.name)[0]}</b>
       ) : item?.kind === '武器' ? (
         <Swords />
       ) : (
@@ -50,7 +66,9 @@ export function Avatar({ id, large = false }: { id: string; large?: boolean }) {
 }
 export function Badge({ r }: { r: Row }) {
   return r.outcome ? (
-    <span className={'badge ' + (r.outcome === '歪' ? 'bad' : r.outcome === '小保底' ? 'good' : '')}>
+    <span
+      className={'badge ' + (r.outcome === '歪' ? 'bad' : r.outcome === '小保底' ? 'good' : '')}
+    >
       {r.outcome}
     </span>
   ) : null
@@ -59,7 +77,6 @@ export function Chart({
   x,
   series,
   y = '次',
-  dual = false,
   height = 234,
   line,
   axis = '',
@@ -67,7 +84,6 @@ export function Chart({
   x: (string | number)[]
   series: any[]
   y?: string
-  dual?: boolean
   height?: number
   line?: number
   axis?: string
@@ -103,11 +119,11 @@ export function Chart({
         itemWidth: 13,
         textStyle: { color: day ? '#344656' : '#bdc4cd' },
       },
-      grid: { top: series.length > 1 ? 48 : 32, bottom: 29, left: 43, right: dual ? 42 : 20 },
+      grid: { top: series.length > 1 ? 48 : 32, bottom: 29, left: 43, right: 20 },
       xAxis: {
         type: 'category',
         data: x,
-        boundaryGap: series.some((s) => s.type === 'bar'),
+        boundaryGap: false,
         axisLabel: {
           color: day ? '#52606d' : '#acb3bf',
           hideOverlap: true,
@@ -118,12 +134,8 @@ export function Chart({
         axisLine: { lineStyle: { color: day ? '#c8cfd4' : '#454952' } },
         axisTick: { show: false },
       },
-      yAxis: [
-        { ...model, name: y, max: y === '%' ? 100 : undefined },
-        ...(dual ? [{ ...model, splitLine: { show: false } }] : []),
-      ],
+      yAxis: { ...model, name: y, max: y === '%' ? 100 : undefined },
       series: series.map((s, i) => ({
-        barMaxWidth: 18,
         symbolSize: 4,
         showSymbol: false,
         lineStyle: { width: 2 },
@@ -148,8 +160,10 @@ export function Chart({
       obs.disconnect()
       chart.dispose()
     }
-  }, [day, JSON.stringify({ x, series, y, dual, line, axis })])
-  return <div className="plot" data-chart-theme={day ? 'day' : 'night'} style={{ height }} ref={ref} />
+  }, [day, JSON.stringify({ x, series, y, line, axis })])
+  return (
+    <div className="plot" data-chart-theme={day ? 'day' : 'night'} style={{ height }} ref={ref} />
+  )
 }
 export function Modal({
   title,
@@ -196,10 +210,18 @@ export function Modal({
 export const Nothing = ({ text = '暂无符合条件的记录' }: { text?: string }) => (
   <div className="nothing">{text}</div>
 )
-export function GoldLine({ r, open, full = false }: { r: Row; open: (r: Row) => void; full?: boolean }) {
+export function GoldLine({
+  r,
+  open,
+  full = false,
+}: {
+  r: Row
+  open: (r: Row) => void
+  full?: boolean
+}) {
   return (
     <button className="goldline" onClick={() => open(r)}>
-      <Avatar id={r.id} />
+      <Avatar id={r.id} name={r.name} />
       <div className="grow">
         <div className="rowname">
           {r.name} <Badge r={r} />

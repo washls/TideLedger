@@ -6,7 +6,7 @@ $version = (Get-Content -LiteralPath (Join-Path $base 'package.json') -Raw -Enco
 if ($version -notmatch '^\d+\.\d+\.\d+$') {throw 'Invalid product version'}
 $folder = "潮迹-$version"
 $program = Join-Path $release $folder
-$sourceItems = @('src','tools','tests','assets','android/web','android/native','android/tests','android/README.md','android/DESIGN.md','android/tsconfig.json','android/web-build.mjs','android/build.ps1','docs/images','docs/使用说明.md','docs/开发说明.md','docs/第三方说明.md','package.json','package-lock.json','tsconfig.json','.gitignore','.gitattributes','README.md','LICENSE')
+$sourceItems = @('.github/workflows/materials.yml','src','tools','tests','assets','android/web','android/native','android/tests','android/README.md','android/DESIGN.md','android/tsconfig.json','android/web-build.mjs','android/build.ps1','docs/images','docs/使用说明.md','docs/开发说明.md','docs/第三方说明.md','package.json','package-lock.json','tsconfig.json','.gitignore','.gitattributes','README.md','LICENSE')
 function New-TideArchive {
  param([string]$FileName,[string[]]$Items,[string]$RelativeTo,[string]$Prefix)
  $dest = Join-Path $release $FileName
@@ -40,7 +40,7 @@ function New-TideArchive {
 if($Mode -in @('app','all')){
  if(Get-ChildItem -LiteralPath $program -Directory -Force | Where-Object {$_.Name -notin 'resources','locales','licenses'}){throw 'Release must be a clean portable folder'}
  if ((Get-Item -LiteralPath (Join-Path $program '潮迹.exe')).VersionInfo.ProductVersion -ne $version) {throw 'Rebuild EXE before packaging'}
- New-TideArchive -FileName "潮迹-v$version-Windows-x64.zip" -Items @($folder) -RelativeTo $release -Prefix ''
+ New-TideArchive -FileName "TideLedger-v$version-Windows-x64.zip" -Items @($folder) -RelativeTo $release -Prefix ''
 }
 if($Mode -in @('source','all')){
  New-TideArchive -FileName "潮迹-v$version-源码.zip" -Items $sourceItems -RelativeTo $base -Prefix 'TideLedger/'
