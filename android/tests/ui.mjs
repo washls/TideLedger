@@ -118,6 +118,16 @@ const button = async (text) => {
   )
   await sleep(150)
 }
+const changeField = async (selector, value) => {
+  await evaluate(`(() => {
+    const el = document.querySelector(${JSON.stringify(selector)})
+    const select = el instanceof HTMLSelectElement
+    const input = select ? HTMLSelectElement : HTMLInputElement
+    Object.getOwnPropertyDescriptor(input.prototype, 'value').set.call(el, ${JSON.stringify(value)})
+    el.dispatchEvent(new Event(select ? 'change' : 'input',{ bubbles: true }))
+  })()`)
+  await sleep(120)
+}
 const fixture = {
   format: 'TideLedger',
   version: 1,
@@ -174,8 +184,8 @@ const stub = () => {
     setCover(page,value){ localStorage.setItem('cover-'+page,value); return true },
     update(action){
       test.updates = [...(test.updates||[]), action]
-      if(action==='check') mobileEvent('update:available','1.1.1 · 19 MB')
-      if(action==='download') mobileEvent('update:ready','1.1.1')
+      if(action==='check') mobileEvent('update:available','1.1.2 · 19 MB')
+      if(action==='download') mobileEvent('update:ready','1.1.2')
       if(action==='local') mobileEvent('update:error','签名与已安装的潮迹不同，已阻止更新。')
     },
     cancel() {},
@@ -289,6 +299,10 @@ try {
   await send('Page.navigate', { url: 'https://appassets.androidplatform.net/index.html' })
   await sleep(900)
   await snap('welcome')
+  await button('独立试算')
+  assert.ok(await evaluate("!!document.querySelector('.planGrid')"))
+  assert.equal(await evaluate('test.calls.length'), 0)
+  await back()
   await button('换图')
   await snap('cover-picker')
   assert.equal(await evaluate("document.querySelectorAll('.cover-choices button').length"), 67)
@@ -382,13 +396,73 @@ try {
   await back()
   await button('查看演示档案')
   await snap('home')
+  assert.deepEqual(
+    await evaluate(`Array.from(document.querySelectorAll('.pool'), el =>
+      ['.pool-pity','.pool-left'].map(q => el.querySelector(q)?.textContent)).slice(0,2)`),
+    [['47 / 80', '至多 33 抽出金'], ['19 / 80', '至多 61 抽出金']],
+  )
+  assert.match(await evaluate("document.querySelector('.pool-title').textContent"), /角色活动.*小保底/)
+  await click('.account-totals summary')
+  assert.ok(await evaluate("document.querySelector('.account-totals').open"))
+  await click('.pool')
+  assert.equal(await evaluate('document.querySelector("[aria-label=卡池]").value'), '1')
+  await back()
+  await button('抽卡总结')
+  await snap('pull-summary')
+  assert.deepEqual(
+    await evaluate("Array.from(document.querySelectorAll('.recap-metrics strong'), n=>n.textContent)"),
+    ['66.7%', '21金', '71.3抽', '48.8抽'],
+  )
+  assert.equal(await evaluate("document.querySelectorAll('.recap-item').length"), 20)
+  await button('逐次显示')
+  assert.equal(await evaluate("document.querySelectorAll('.recap-item').length"), 21)
+  await click('.recap-item')
+  assert.equal(await evaluate("document.querySelector('dialog .detailHead h2').textContent"), '灼霜')
+  await back()
+  assert.ok(await evaluate("document.querySelector('.recap-highlight')!==null"))
+  await button('合并显示')
+  await click('.recap-history [aria-label="下一页"]')
+  assert.equal(await evaluate("document.querySelectorAll('button.recap-line').length"), 3)
+  await click('.recap-pools button:nth-child(2)')
+  assert.match(await evaluate("document.querySelector('.recap-current').textContent"), /19 \/ 80/)
+  assert.equal(await evaluate("document.querySelectorAll('button.recap-line').length"), 5)
+  await button('近期版本总结')
+  await snap('recent-versions')
+  assert.equal(await evaluate("document.querySelector('.recap-highlight')"), null)
+  assert.ok(await evaluate("!!document.querySelector('.recap-scope .recap-range')"))
+  assert.ok(await evaluate(`document.querySelector('.recap-version[data-empty=true]').offsetHeight < 70`))
+  assert.deepEqual(
+    await evaluate("Array.from(document.querySelectorAll('.recap-version-head h2'), el=>el.textContent)"),
+    ['V4.0 限定卡池', 'V3.8 限定卡池', 'V3.7 限定卡池'],
+  )
+  assert.match(await evaluate("document.querySelector('.recap-version').textContent"), /暂无限定池记录/)
+  await click('.recap-more')
+  assert.ok(await evaluate("document.querySelectorAll('.recap-version').length>3"))
+  await click('.recap-version [data-star="4"]')
+  assert.match(await evaluate("document.querySelector('dialog .detailHead small').textContent"), /4 星/)
+  await back()
+  await back()
+  assert.ok(await evaluate("document.querySelector('.dashboard')!==null"))
   await button('图鉴')
   await snap('gallery')
+  await click('.gallery-date')
+  await changeField('[aria-label=起始日期]', '2026-12-01')
+  await back()
+  assert.ok(await evaluate("document.querySelector('#gallery-range').hidden"))
+  assert.match(await evaluate("document.querySelector('.gallery-range-label').textContent"), /2026\.12\.01/)
+  await click('.gallery-reset')
+  assert.equal(await evaluate("document.querySelector('[aria-label=起始日期]').value"), '')
+  await changeField('[aria-label=星级]', '')
+  await click('.pages button:last-child')
   await evaluate('document.querySelector("main").scrollTo(0,280)')
   await click('.card')
   await snap('detail')
   await back()
   assert.equal(await evaluate('document.querySelector("main").scrollTop'), 280)
+  assert.match(await evaluate("document.querySelector('.pages').textContent"), /2 \/ /)
+  assert.equal(await evaluate("document.querySelector('[aria-label=星级]').value"), '')
+  await click('.gallery-reset')
+  assert.equal(await evaluate("document.querySelector('[aria-label=星级]').value"), '5')
   await evaluate('document.querySelector("main").scrollTo(0,0)')
   await button('进度')
   await snap('bar')
@@ -478,6 +552,56 @@ try {
     clickCount: 1,
   })
   assert.equal(await ratio(), '100.0%')
+
+  // The marker itself supports taps for details and horizontal dragging for selection.
+  const key = async (key, code) => {
+    for (const type of ['keyDown', 'keyUp'])
+      await send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code })
+    await sleep(120)
+  }
+  await evaluate("document.querySelector('.pull-history svg').focus()")
+  await key('Home', 36)
+  assert.match(await selected(), /今汐/)
+  await key('ArrowRight', 39)
+  assert.match(await selected(), /第 26 抽/)
+  await key('ArrowLeft', 37)
+  await key('Enter', 13)
+  assert.equal(await evaluate("document.querySelector('dialog .detailHead h2').textContent"), '今汐')
+  await key('Escape', 27)
+  assert.ok(await evaluate("document.activeElement.matches('.pull-history svg')"))
+
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
+  const touch = async (type, x, y) => {
+    await send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+    await sleep(25)
+  }
+  const marker = () => evaluate("document.querySelector('.pull-hint rect').getBoundingClientRect().toJSON()")
+  const hint = await marker()
+  const startX = hint.x + hint.width / 2, startY = hint.y + hint.height / 2
+  await touch('touchStart', startX, startY)
+  for (let i = 1; i <= 10; i++)
+    await touch('touchMove', startX + (pos(62, 6).x - startX) * i / 10, startY)
+  await touch('touchEnd')
+  assert.match(await selected(), /爱弥斯.*62/)
+  assert.equal(await ratio(), '54.5%')
+  assert.equal(await evaluate('document.querySelector("main").scrollTop'), 0)
+  // Let Chromium finish the drag before starting a separate tap.
+  await sleep(400)
+  const activeHint = await marker()
+  await touch('touchStart', activeHint.x + 12, activeHint.y + 12)
+  await touch('touchEnd')
+  await sleep(180)
+  assert.equal(await evaluate("document.querySelector('dialog .detailHead h2').textContent"), '爱弥斯')
+  await back()
+  const from = pos(42, 3)
+  await touch('touchStart', from.x, from.y)
+  for (let i = 1; i <= 10; i++) await touch('touchMove', from.x, from.y - i * 10)
+  await touch('touchEnd')
+  await sleep(300)
+  assert.ok(await evaluate('document.querySelector("main").scrollTop > 10'))
+  assert.match(await selected(), /爱弥斯.*62/)
+  await send('Emulation.setTouchEmulationEnabled', { enabled: false })
+  await evaluate('document.querySelector("main").scrollTo(0,0)')
   await evaluate(
     "const sel=document.querySelector('[aria-label=分析卡池]');sel.value='2';sel.dispatchEvent(new Event('change',{bubbles:true}))",
   )
@@ -493,11 +617,50 @@ try {
   await snap('monthly-weapon')
   assert.ok(await evaluate("document.querySelector('.month-item')?.getAttribute('src').startsWith('assets/icons/')"))
   assert.ok(await evaluate("Array.from(document.querySelectorAll('.month-person b')).every(b=>b.scrollWidth<=b.clientWidth)"))
+  // Exercise separate commits, not one batched change. A duplicate sibling key used to leak one chart per switch.
+  const poolStates = await evaluate(`(async()=>{
+    const states = []
+    const picker = document.querySelector('[aria-label=分析卡池]')
+    for(let i=0;i<30;i++){
+      picker.value = ['1','2','12','3','4'][i%5]
+      picker.dispatchEvent(new Event('change',{bubbles:true}))
+      await new Promise(requestAnimationFrame)
+      states.push([
+        document.querySelector(".analysisGrid").children.length,
+        document.querySelectorAll(".pull-dist").length,
+        document.querySelectorAll(".month-report").length,
+        document.querySelectorAll(".pull-person").length,
+      ])
+    }
+    return states
+  })()`)
+  poolStates.forEach((state, i) => assert.deepEqual(state, [4, 1, 1, [11, 5, 1, 3, 1][i % 5]]))
+  assert.match(await evaluate("document.querySelector('.rating').innerText"), /样本不足.*还需 2 段/s)
+  assert.equal(await evaluate("document.querySelectorAll('.facts button').length"), 1)
+  await evaluate("document.querySelector('.rating').parentElement.scrollIntoView({block:'center'})")
+  await snap('analysis-single')
   await button('规划')
   await snap('plan')
   await click('main [data-jump]')
   await snap('result')
-  assert.match(await evaluate('document.body.innerText'), /60.85%/)
+  const budget = () => evaluate("Array.from(document.querySelectorAll('.resultNum strong'), e => e.textContent)")
+  assert.deepEqual(await budget(), ['60.85%', '12,690 星声'])
+  assert.deepEqual(
+    await evaluate("Array.from(document.querySelectorAll('.plan-measures dd'), e => e.textContent)"),
+    ['91.1 抽', '174 抽', '25,440 星声'],
+  )
+  await evaluate("test.chart = document.querySelector('.result canvas'); true")
+  await changeField('.resources input', '25439')
+  assert.deepEqual(await budget(), ['>99.99%', '1 星声'])
+  await changeField('.resources input', '25440')
+  assert.deepEqual(await budget(), ['100%', '0 星声'])
+  await changeField('.resources input', '12750')
+  await changeField('.form .two input', '5')
+  assert.match(await evaluate("document.querySelector('.pity-source').textContent"), /手动试算/)
+  await button('重新带入')
+  assert.equal(await evaluate("document.querySelector('.form .two input').value"), '47')
+  assert.deepEqual(await budget(), ['60.85%', '12,690 星声'])
+  assert.ok(await evaluate("test.chart && test.chart === document.querySelector('.result canvas')"))
   await click('[aria-label="切换主题"]')
   await button('总览')
   await snap('day')
@@ -513,6 +676,16 @@ try {
     [768, 1024],
   ]) {
     await size(w, h)
+    await button('总览')
+    await button('抽卡总结')
+    await snap('pull-summary-' + w)
+    await button('近期版本总结')
+    await snap('recent-versions-' + w)
+    assert.ok(
+      await evaluate(`Array.from(document.querySelectorAll(
+        '.recap-version-head h2,.recap-measures b,.recap-metrics strong,.recap-item>b'
+      )).every(el=>el.scrollWidth<=el.clientWidth+1 && el.clientHeight<=parseFloat(getComputedStyle(el).lineHeight)+1)`),
+    )
     for (const t of ['总览', '图鉴', '分析', '规划']) {
       await button(t)
       await snap(t + w)
@@ -588,6 +761,8 @@ try {
   await button('同步记录')
   await sleep(900)
   assert.match(await evaluate('document.body.innerText'), /12 \/ 13/)
+  assert.equal(await evaluate("document.querySelector('.summaryList .warn').parentElement.textContent"), '角色新旅未刷新')
+  assert.equal(await evaluate("document.querySelectorAll('.summaryList > div').length"), 13)
   await back()
   await evaluate('test.uid="100000002"')
   await button('同步记录')
@@ -650,15 +825,79 @@ try {
   assert.equal(await evaluate("document.querySelectorAll('.pull-person').length"), 5)
   await click('[aria-label$=上一页]')
   assert.equal(await evaluate("document.querySelectorAll('.pull-person').length"), 6)
+  // Two equal intervals and a separate weapon pool exercise the same totals in both views.
+  const catalog = JSON.parse(fs.readFileSync('assets/catalog.json', 'utf8'))
+  const purples = [
+    '1202', '1204', '1202', '1504', '1204', '1202', '1102', '1204',
+    '1504', '1202', '1204', '1106', '1307', '1403', '21010024', '21050044',
+  ]
+  const versionDraws = Array.from({ length: 140 }, (_, i) => {
+    const n = i + 1
+    const result =
+      n === 60 ? '1203' : n === 120 ? '1213' : n % 8 === 0 ? purples.shift() : '21010013'
+    const { id, name, kind, star } = catalog[result]
+    const time = '2026-12-22 11:00:' + String(Math.floor(i / 10)).padStart(2, '0')
+    return { id, name, kind, star, time, pool: n <= 120 ? 1 : 2 }
+  })
+  await size(320, 700)
+  await inject({ ...fixture, uid: '100000024', draws: versionDraws, complete: ['1', '2'] })
+  await button('确认合并')
+  await back()
+  await button('分析')
+  assert.match(await evaluate("document.querySelector('.rating').innerText"), /样本不足.*还需 1 段/s)
+  assert.match(await evaluate("document.querySelector('.facts').innerText"), /2 次 · 均为 60 抽/)
+  await evaluate("document.querySelector('.rating').parentElement.scrollIntoView({block:'center'})")
+  await snap('analysis-two-320')
+  const tied = await evaluate("Array.from(document.querySelectorAll('.pull-person'), b => b.getAttribute('aria-label'))")
+  assert.equal(tied.length, 2)
+  for (const [i, person] of tied.entries()) {
+    await evaluate(`document.querySelectorAll('.pull-person')[${i}].click()`)
+    await sleep(100)
+    assert.equal(await selected(), person)
+    assert.equal(await ratio(), '100.0%')
+    await evaluate("document.querySelector('.pull-hint').dispatchEvent(new MouseEvent('click',{bubbles:true}))")
+    await sleep(100)
+    assert.ok(person.startsWith(await evaluate("document.querySelector('dialog .detailHead h2').textContent")))
+    await back()
+  }
+  await button('总览')
+  await button('近期版本总结')
+  await evaluate("document.querySelector('.recap-version').scrollIntoView()")
+  await snap('recent-versions-four')
+  assert.deepEqual(
+    await evaluate(
+      "Array.from(document.querySelectorAll('.recap-version:first-child .recap-measures b'), n=>n.textContent)",
+    ),
+    ['140', '2', '16', '22,400'],
+  )
+  assert.equal(await evaluate("document.querySelector('.recap-cost b').textContent"), '22,400')
+  assert.match(
+    await evaluate("document.querySelector('.recap-version .recap-counts').innerText"),
+    /限定五星 1\s+常驻五星 1/,
+  )
+  assert.deepEqual(
+    await evaluate(
+      "Array.from(document.querySelectorAll('.recap-version [data-up=true] > b'), n=>Number(n.textContent))",
+    ),
+    [1, 4, 4, 2, 1, 1],
+  )
+  await size(375, 812)
   await inject({ ...fixture, uid: '100000004', draws: [fixture.draws[0]], complete: [] })
   await button('确认合并')
   await back()
   await button('分析')
   await snap('analysis-none')
+  assert.match(await evaluate("document.querySelector('.rating').innerText"), /样本不足.*还需 3 段/s)
+  assert.match(await evaluate("document.querySelector('.facts').innerText"), /≥1 抽/)
   assert.match(await evaluate("document.querySelector('.month-person').textContent"), /≥1 抽/)
   assert.equal(await evaluate("document.querySelector('.month-values div:last-child b').textContent"), '—')
   assert.match(await evaluate("document.querySelector('.pull-dist').innerText"), /暂无完整出金区间/)
   await button('总览')
+  await button('抽卡总结')
+  assert.match(await evaluate("document.querySelector('.recap-highlight h2').textContent"), /样本不足/)
+  assert.equal(await evaluate("document.querySelector('.recap-highlight').innerText.includes('100000004')"), false)
+  await snap('pull-summary-partial')
+  await back()
   await evaluate('test.before=test.saved;test.fail=0;test.uid="100000005";test.calls=[];test.delay=500')
   await button('粘贴')
   await paste(pastedPage('100000005'))

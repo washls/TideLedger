@@ -1,7 +1,7 @@
 {
   "name": "tide-ledger",
   "productName": "潮迹",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "潮迹 · 鸣潮国服抽卡分析与规划工具",
   "license": "PolyForm-Noncommercial-1.0.0",

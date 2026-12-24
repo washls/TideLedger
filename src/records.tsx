@@ -1,15 +1,19 @@
 import { artURL } from './materialRuntime'
-import React, { useMemo, useState } from 'react'
+import { PullSummary } from './PullSummary'
+import React, { useMemo, useRef, useState } from 'react'
 import {
   GalleryHorizontalEnd,
   ChartNoAxesColumn,
   Rows3,
   Search,
+  CalendarDays,
+  RotateCcw,
   ChevronLeft,
   ChevronRight,
   Swords,
   UsersRound,
   ArrowRight,
+  ChevronDown,
   ImageDown,
 } from 'lucide-react'
 import { type Archive, label, hard, isEvent } from './model'
@@ -31,29 +35,105 @@ import {
   num,
   type Data,
 } from './common'
-export function Home({
-  d,
-  open,
-  browse,
-}: {
+const homeViews = ['卡池概况', '抽卡总结', '近期版本总结'] as const
+export type HomeView = (typeof homeViews)[number]
+type HomeProps = {
   d: Data
   open: (r: Row) => void
   browse: (k: string) => void
-}) {
-  const s = streaks(d.list.flatMap((g) => g.golds))
-  const last = [...d.gold].reverse()
+}
+
+export function Home({
+  account,
+  view,
+  change,
+  ...props
+}: HomeProps & { account: string; view: HomeView; change: (view: HomeView) => void }) {
   return (
     <>
-      <Kpis
-        values={[
-          ['累计唤取', num(d.rows.length), '等价 ' + num(d.rows.length * 160) + ' 星声'],
-          ['五星', d.gold.length + ' 个', '占比 ' + percent((100 * d.gold.length) / d.rows.length)],
-          ['四星', d.four + ' 个', '占比 ' + percent((100 * d.four) / d.rows.length)],
-          ['平均出金', dec(avg(intervals(d.gold))), '抽 / 完整区间'],
-          ['小保底不歪', percent(s.percent), s.w + ' 胜  ' + s.l + ' 负'],
-          ['限定角色均耗', dec(upAvg(d.gold)), '抽 / 含前置歪'],
-        ]}
-      />
+      <div className="home-views" role="group" aria-label="唤取总览视图">
+        {homeViews.map((name) => (
+          <button
+            className="ghost"
+            key={name}
+            aria-pressed={view === name}
+            onClick={() => change(name)}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      {view === '卡池概况' ? (
+        <Dashboard {...props} />
+      ) : (
+        <PullSummary
+          d={props.d}
+          account={account}
+          open={props.open}
+          versions={view === '近期版本总结'}
+        />
+      )}
+    </>
+  )
+}
+
+function Dashboard({ d, open, browse }: HomeProps) {
+  const s = streaks(d.list.flatMap((g) => g.golds))
+  const last = [...d.gold].reverse()
+  const average = avg(intervals(d.gold))
+  const up = upAvg(d.gold)
+  return (
+    <>
+      <details className="account-totals">
+        <summary>
+          <span>
+            累计唤取
+            <b>
+              {num(d.rows.length)}
+              <small>抽</small>
+            </b>
+          </span>
+          <span>
+            五星
+            <b>
+              {num(d.gold.length)}
+              <small>个</small>
+            </b>
+          </span>
+          <span>
+            四星
+            <b>
+              {num(d.four)}
+              <small>个</small>
+            </b>
+          </span>
+          <span>
+            平均出金
+            <b>
+              {dec(average)}
+              {average != null && <small>抽</small>}
+            </b>
+          </span>
+          <span>
+            小保底不歪<b>{percent(s.percent)}</b>
+          </span>
+          <span>
+            UP 角色均耗
+            <b>
+              {dec(up)}
+              {up != null && <small>抽</small>}
+            </b>
+          </span>
+          <ChevronDown size={16} aria-hidden="true" />
+        </summary>
+        <div className="note">
+          全账号共折合 {num(d.rows.length * 160)} 星声（含用券唤取）。 五星占{' '}
+          {percent((100 * d.gold.length) / d.rows.length)}，四星占{' '}
+          {percent((100 * d.four) / d.rows.length)}。 小保底
+          {s.w + s.l ? ` ${s.w} 胜 ${s.l} 负` : '暂无可判定记录'}。 平均出金仅计完整区间，UP
+          角色均耗包含前置歪。
+        </div>
+      </details>
       <div className="dashboard">
         <section className="panel pools">
           <div className="paneltop">
@@ -83,34 +163,37 @@ export function Home({
                     {[2, 4, 9, 11, 13].includes(g.n) ? <Swords /> : <UsersRound />}
                   </div>
                 )}
-                <div className="grow">
-                  <div className="flex">
+                <div className="grow pool-readout">
+                  <div className="pool-title">
                     <strong>{label(g.k)}</strong>
                     {state && (
-                      <span className={'badge ' + (g.guarantee ? 'good' : '')}>{state}</span>
+                      <span data-warning={g.invalid || (isEvent(g.n) && g.guarantee === null)}>
+                        · {state}
+                      </span>
                     )}
-                    <b className="end">
-                      {g.low ? '≥' : ''}
-                      {g.pity}
-                      <small> / {g.limit}</small>
-                    </b>
                   </div>
-                  <div className="track">
+                  <b className="pool-pity">
+                    {g.low && '≥'}
+                    {num(g.pity)} <small>/ {g.limit}</small>
+                  </b>
+                  {!done && !g.invalid && (
+                    <span className="pool-left">
+                      至多 <b>{g.limit - g.pity}</b> 抽出金
+                    </span>
+                  )}
+                  <span className="track" aria-hidden="true">
                     <i style={{ width: Math.min(100, (g.pity / g.limit) * 100) + '%' }} />
-                  </div>
-                  <div className="flex">
-                    <small>
-                      共 {num(g.total)} 抽　·　五星 {g.golds.length}
-                    </small>
-                    <small className="end">
-                      {!done && !g.invalid ? '至多 ' + (g.limit - g.pity) + ' 抽出金' : ''}
-                    </small>
-                  </div>
+                  </span>
+                  <small className="pool-total">
+                    共 {num(g.total)} 抽 · {num(g.golds.length)} 个五星
+                  </small>
                 </div>
               </button>
             )
           })}
-          <p className="note">≥ 表示记录可能从中途开始。可在数据管理中确认卡池起点。</p>
+          {d.list.some((g) => g.low) && (
+            <p className="note">≥ 表示记录可能从中途开始。可在数据管理中确认卡池起点。</p>
+          )}
         </section>
         <section className="panel recents">
           <div className="paneltop">
@@ -146,8 +229,22 @@ export function Gallery({
     [query, Q] = useState(''),
     [start, S] = useState(''),
     [end, E] = useState(''),
+    [dates, showDates] = useState(false),
     [page, P] = useState(0),
     [view, V] = useState(0)
+  const dateButton = useRef<HTMLButtonElement>(null)
+  const hasDate = !!(start || end)
+  const hasFilters = !!(k || kind || rarity !== '5' || query || hasDate)
+  function clearFilters() {
+    K('')
+    Kind('')
+    Rarity('5')
+    Q('')
+    S('')
+    E('')
+    P(0)
+    showDates(false)
+  }
   const filtered = useMemo(
     () =>
       d.rows
@@ -173,69 +270,95 @@ export function Gallery({
   }
   return (
     <>
-      <div className="toolbar" onChangeCapture={() => P(0)}>
-        <select aria-label="卡池" value={k} onChange={(e) => K(e.target.value)}>
-          <option value="">全部卡池</option>
-          {d.list.map((g) => (
-            <option key={g.k} value={g.k}>
-              {label(g.k)}
-            </option>
-          ))}
-        </select>
-        <select aria-label="类型" value={kind} onChange={(e) => Kind(e.target.value)}>
-          <option value="">全部类型</option>
-          <option>角色</option>
-          <option>武器</option>
-        </select>
-        <select aria-label="星级" value={rarity} onChange={(e) => Rarity(e.target.value)}>
-          <option value="">全部星级</option>
-          {[5, 4, 3].map((n) => (
-            <option value={n} key={n}>
-              {n} 星
-            </option>
-          ))}
-        </select>
+      <div
+        className="gallery-filters"
+        onChangeCapture={() => P(0)}
+        onKeyDown={(e) => {
+          if (dates && e.key === 'Escape') {
+            showDates(false)
+            dateButton.current?.focus()
+          }
+        }}
+      >
+        <div className="gallery-selects">
+          <select aria-label="卡池" value={k} onChange={(e) => K(e.target.value)}>
+            <option value="">全部卡池</option>
+            {d.list.map((g) => (
+              <option key={g.k} value={g.k}>
+                {label(g.k)}
+              </option>
+            ))}
+          </select>
+          <select aria-label="类型" value={kind} onChange={(e) => Kind(e.target.value)}>
+            <option value="">全部类型</option>
+            <option>角色</option>
+            <option>武器</option>
+          </select>
+          <select aria-label="星级" value={rarity} onChange={(e) => Rarity(e.target.value)}>
+            <option value="">全部星级</option>
+            {[5, 4, 3].map((n) => (
+              <option value={n} key={n}>
+                {n} 星
+              </option>
+            ))}
+          </select>
+        </div>
         <label className="search">
-          <Search size={15} />
-          <input value={query} onChange={(e) => Q(e.target.value)} placeholder="搜角色或武器" />
+          <Search size={16} />
+          <input
+            type="search"
+            aria-label="搜索角色或武器"
+            value={query}
+            onChange={(e) => Q(e.target.value)}
+            placeholder="搜角色或武器"
+          />
         </label>
-        <input
-          aria-label="起始日期"
-          type="date"
-          value={start}
-          max={end}
-          onChange={(e) => S(e.target.value)}
-        />{' '}
-        至{' '}
-        <input
-          aria-label="结束日期"
-          type="date"
-          value={end}
-          min={start}
-          onChange={(e) => E(e.target.value)}
-        />
         <button
-          className="text"
-          onClick={() => {
-            K('')
-            Kind('')
-            Rarity('5')
-            Q('')
-            S('')
-            E('')
-            P(0)
-          }}
+          ref={dateButton}
+          className="gallery-date"
+          aria-label="筛选日期"
+          aria-expanded={dates}
+          aria-controls="gallery-range"
+          data-active={hasDate}
+          onClick={() => showDates(!dates)}
         >
+          <CalendarDays size={15} /> 日期
+        </button>
+        <button className="text gallery-reset" disabled={!hasFilters} onClick={clearFilters}>
+          <RotateCcw size={14} />
           重置
         </button>
+        <div id="gallery-range" hidden={!dates}>
+          <input
+            aria-label="起始日期"
+            type="date"
+            value={start}
+            max={end}
+            onChange={(e) => S(e.target.value)}
+          />
+          <span>至</span>
+          <input
+            aria-label="结束日期"
+            type="date"
+            value={end}
+            min={start}
+            onChange={(e) => E(e.target.value)}
+          />
+        </div>
+        {!dates && hasDate && (
+          <small className="gallery-range-label">
+            日期范围　{start ? day(start) : '不限'} 至 {end ? day(end) : '不限'}
+          </small>
+        )}
       </div>
-      <div className="paneltop space">
-        <strong>{num(filtered.length)} 条记录</strong>
+      <div className="gallery-tools">
+        <strong aria-live="polite">{num(filtered.length)} 条记录</strong>
         <div className="seg">
           {[GalleryHorizontalEnd, ChartNoAxesColumn, Rows3].map((Icon, i) => (
             <button
               key={i}
               className={view === i ? 'active' : ''}
+              aria-pressed={view === i}
               onClick={() => {
                 V(i)
                 P(0)
@@ -246,7 +369,7 @@ export function Gallery({
             </button>
           ))}
         </div>
-        <button className="end" onClick={exportImage}>
+        <button className="text end" onClick={exportImage} title="导出全账号脱敏长图">
           <ImageDown size={16} />
           脱敏长图
         </button>
@@ -260,13 +383,13 @@ export function Gallery({
               <button key={r.no} className={'card star' + r.star} onClick={() => open(r)}>
                 <GalleryArt row={r} />
                 <div className="over">
-                  <span>{'✦'.repeat(r.star)}</span>
+                  <span aria-label={r.star + ' 星'}>✦ {r.star}</span>
                   <Badge r={r} />
                 </div>
-                <div className="caption">
+                <div className="caption" title={r.name + ' · ' + label(r.k)}>
                   <div className="flex">
                     <strong>{r.name}</strong>
-                    <b className="end">{bound(r)}抽</b>
+                    <b className="end">{bound(r)} 抽</b>
                   </div>
                   <small>
                     {day(r.time)} · {label(r.k)}
@@ -281,7 +404,7 @@ export function Gallery({
           {list.map((r) => (
             <button key={r.no} className="barrow" onClick={() => open(r)}>
               <Avatar id={r.id} name={r.name} />
-              <strong>{r.name}</strong>
+              <strong title={r.name}>{r.name}</strong>
               <div className="grow">
                 <div className="flex">
                   <small>
@@ -299,7 +422,7 @@ export function Gallery({
         </div>
       ) : (
         <div className="panel wide">
-          <table>
+          <table className="gallery-list">
             <thead>
               <tr>
                 {['序号', '物品', '星级', '卡池', '唤取时间', '结果', '距上金'].map((t) => (
@@ -364,7 +487,7 @@ function GalleryArt({ row }: { row: Row }) {
       />
     </span>
   ) : (
-    <span className="fallback">{Array.from(row.name)[0]}</span>
+    <span className="frame fallback">{Array.from(row.name)[0]}</span>
   )
 }
 
@@ -379,19 +502,32 @@ export function Detail({ d, r, close }: { d: Data; r: Row; close: () => void }) 
     cb = costs(b)
   const price = (x: Row[]) => sum(x.map((v) => v.cost))
   const both = ca.concat(cb)
+  const mean = avg(ca.filter((v) => v.full).map((v) => v.cost))
+  const costText = (items: Row[]) =>
+    (items.some((v) => !v.full) ? '≥' : '') + num(price(items)) + ' 抽'
+  // Pin the entry that opened the drawer, even when it predates the latest 500.
+  const history = a[0]?.no === r.no ? a : [r, ...a.filter((v) => v.no !== r.no)]
   const show = (x: Row[]) =>
     x.slice(0, 500).map((v) => (
-      <div className="acquire" key={v.no}>
+      <div className="acquire" key={v.no} data-selected={v.no === r.no}>
         <div className="flex">
           <span>{label(v.k)}</span>
           <Badge r={v} />
           <b className="end">{v.star === 5 ? cash(v) : bound(v)} 抽</b>
         </div>
+        {v.loss && (
+          <div className="acquire-cost">
+            <span>
+              前置歪 · {v.loss.name} <b>{bound(v.loss)} 抽</b>
+            </span>
+            <span>
+              本次出金 <b>{bound(v)} 抽</b>
+            </span>
+          </div>
+        )}
         <small>
           {v.time}
-          {v.loss
-            ? '　' + v.loss.name + ' ' + bound(v.loss) + ' 抽 + 本次 ' + bound(v) + ' 抽'
-            : ''}
+          {v.no === r.no && a.length > 1 && '　·　当前记录'}
         </small>
       </div>
     ))
@@ -402,23 +538,16 @@ export function Detail({ d, r, close }: { d: Data; r: Row; close: () => void }) 
         <div>
           <h2>{r.name}</h2>
           <small>
-            {r.star} 星{r.kind} · 共获得 {a.length} 次
+            {r.star} 星{r.kind} · 共获得 {num(a.length)} 次
           </small>
         </div>
       </div>
       {r.star === 5 && (
         <Kpis
           values={[
-            ['完整均耗', dec(avg(ca.filter((v) => v.full).map((v) => v.cost)))],
-            ['单项总抽', (ca.some((x) => !x.full) ? '≥' : '') + price(ca)],
-            ...(other
-              ? [
-                  ['含配套合计', (both.some((x) => !x.full) ? '≥' : '') + price(both)] as [
-                    string,
-                    string,
-                  ],
-                ]
-              : []),
+            ['完整均耗', mean == null ? '暂无' : dec(mean) + ' 抽'],
+            ['单项总抽', costText(ca)],
+            ...(other ? [['含配套合计', costText(both)] as [string, string]] : []),
           ]}
         />
       )}
@@ -429,25 +558,23 @@ export function Detail({ d, r, close }: { d: Data; r: Row; close: () => void }) 
             <small>对应{cat[other].kind === '角色' ? '角色' : '专武'}</small>
             <h3>{cat[other].name}</h3>
           </div>
-          <b className="end">
-            {cb.some((x) => !x.full) ? '≥' : ''}
-            {price(cb)} 抽
-          </b>
+          <b className="end">{costText(cb)}</b>
         </div>
       )}
       <p className="note">
         {r.star === 5
-          ? '前置歪计入随后获得的限定角色，避免重复。单项合计不含歪出或待确认的记录。配套为两项累计成本。'
+          ? '前置歪计入随后获得的限定角色。单项总抽不含歪出或待确认的记录，含配套合计为两者累计抽数。≥ 表示记录不完整。'
           : '展示每次获取在当时五星周期内的位置。'}{' '}
         {item ? '' : '暂未收录此物品图像。'}
       </p>
       <h3>历次获得</h3>
-      {show(a)}
-      {a.length > 500 && <small>仅展示最近 500 条，其余可在记录表格中查看。</small>}
+      {show(history)}
+      {a.length > 500 && <small>展示当前记录及最近的 499 条其他记录，其余可在表格中查看。</small>}
       {!!b.length && (
         <>
           <h3 className="space">{cat[other!].name} · 配套记录</h3>
           {show(b)}
+          {b.length > 500 && <small>仅展示最近的 500 条配套记录。</small>}
         </>
       )}
     </Modal>

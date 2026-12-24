@@ -70,9 +70,10 @@ export function calculate(p: Plan, cp: number, wp: number, guarantee: boolean) {
     missing: Math.max(0, max * 160 - p.star),
   }
 }
+export const minSamples = 3
 // Percentile against the distribution of the sum, midrank for ties. Never compare against other UIDs.
 export function percentile(x: number[]) {
-  if (x.length < 3) return null
+  if (x.length < minSamples) return null
   const a = five(),
     observed = sum(x)
   if (x.length <= 60) {

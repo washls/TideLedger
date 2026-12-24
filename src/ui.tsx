@@ -31,8 +31,8 @@ import { type Plan, type State, initial, label, pools, uidOK } from './model'
 import type { Step } from './sync'
 import type { TableReview } from './visible'
 import { analyze, type Row, sample } from './stats'
-import { Modal, day, GithubLink } from './common'
-import { Home, Gallery, Detail } from './records'
+import { Modal, day, GithubLink, SyncCounts } from './common'
+import { Home, Gallery, Detail, type HomeView } from './records'
 import { Analysis, Planner } from './analysis'
 import { Accounts } from './accounts'
 import { RecordPaste } from './RecordPaste'
@@ -73,6 +73,7 @@ setupMaterials(async (op,key,value='')=>{
 })
 function App() {
   const {library}=useMaterials()
+  const [homeView, setHomeView] = useState<HomeView>('卡池概况')
   const [state, set] = useState<Snapshot>(),
     [demo, Demo] = useState(false),
     [page, Page] = useState(0),
@@ -120,6 +121,7 @@ function App() {
       })
   }
   function go(n: number, k = '') {
+    setHomeView('卡池概况')
     Filter(k)
     Page(n)
     DetailRow(undefined)
@@ -243,6 +245,7 @@ function App() {
   }
   const activeAlias = state.accounts.find((a) => a.uid === id)?.alias
   const empty = !book
+  const inRecap = page === 0 && homeView !== '卡池概况'
   const waitingForCloud = step?.phase === '等待云鸣潮'
   const returnToCloud = () => void window.tide.invoke('focusCloud')
   const startOrFocus = () => (waitingForCloud ? returnToCloud() : action('sync', ''))
@@ -349,6 +352,7 @@ function App() {
               className="primary"
               disabled={busy}
               aria-label="同步方式"
+              aria-haspopup="dialog"
               title="本机、云鸣潮、记录链接和 JSON"
               onClick={sync}
             >
@@ -406,19 +410,20 @@ function App() {
               <div className="heading">
                 <div>
                   <h1>{nav[page]}</h1>
-                  <small>
-                    {demo
-                      ? '演示档案　·　模拟数据，未写入个人存档'
-                      : book
-                        ? day(book.draws[0].time) +
-                          ' 至 ' +
-                          day(book.draws.at(-1)!.time) +
-                          '　·　' +
-                          (activeAlias ? activeAlias + '　' : '') +
-                          'UID ' +
-                          (show ? id : mask(id))
-                        : '独立试算　·　同步后自动带入活动池垫抽'}
-                  </small>
+                  {demo ? (
+                    <small>演示档案　·　模拟数据，未写入个人存档</small>
+                  ) : !book ? (
+                    <small>独立试算　·　同步后自动带入活动池垫抽</small>
+                  ) : inRecap ? (
+                    (activeAlias || show) && (
+                      <small>{[activeAlias, show && 'UID ' + id].filter(Boolean).join('　')}</small>
+                    )
+                  ) : (
+                    <small>
+                      {day(book.draws[0].time)} 至 {day(book.draws.at(-1)!.time)}　·　
+                      {activeAlias && activeAlias + '　'}UID {show ? id : mask(id)}
+                    </small>
+                  )}
                 </div>
                 {page === 0 && (
                   <div className="flex">
@@ -438,7 +443,16 @@ function App() {
                   </button>
                 )}
               </div>
-              {d && page === 0 && <Home d={d} open={DetailRow} browse={(k) => go(1, k)} />}
+              {d && page === 0 && (
+                <Home
+                  d={d}
+                  open={DetailRow}
+                  browse={(k) => go(1, k)}
+                  account={demo ? '演示档案' : 'UID ' + mask(id)}
+                  view={homeView}
+                  change={setHomeView}
+                />
+              )}
               {d && page === 1 && (
                 <Gallery d={d} init={filter} open={DetailRow} exportImage={exportImage} />
               )}
@@ -522,19 +536,7 @@ function App() {
               <h3>
                 {summary.source}　·　读取 {summary.read} 抽　·　新增 {summary.added} 抽
               </h3>
-              <div className="summaryList">
-                {summary.counts.map((n, i) => (
-                  <div key={i}>
-                    <span>{pools[i + 1]}</span>
-                    <strong className={n === null ? 'warn' : ''}>
-                      {n === null ? '未刷新' : n + ' 抽'}
-                    </strong>
-                  </div>
-                ))}
-              </div>
-              <p className="note">
-                这里显示本次接口返回的条数。零抽表示该池请求成功，但可查询期间没有记录。旧存档仍然保留。
-              </p>
+              <SyncCounts counts={summary.counts} />
             </>
           ) : modal === 'scan' ? (
             <>

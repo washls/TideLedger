@@ -2,25 +2,37 @@ import React, { useMemo, useState } from 'react'
 import { PullDistribution } from './distribution'
 import { MonthlyReport } from './MonthlyReport'
 import { distribution } from './pullDistribution'
-import { Target, RotateCcw } from 'lucide-react'
-import { Avatar, Chart, cat, dec, num, percent, Nothing, Kpis, type Data } from './common'
-import { type Row, intervals, monthly, streaks, isTarget } from './stats'
-import { calculate, percentile, avg, five, cumulative, sum, character } from './math'
-import { label, type Plan, isEvent, isWeapon } from './model'
-const pct = (n: number) => +(100 * n).toFixed(2)
+import { RotateCcw } from 'lucide-react'
+import {
+  Avatar,
+  Chart,
+  cat,
+  dec,
+  num,
+  percent,
+  Nothing,
+  probability,
+  bound,
+  type Data,
+} from './common'
+import { type Row, intervals, monthly, streaks, isTarget, comparable } from './stats'
+import { calculate, percentile, minSamples, avg, five, cumulative, sum, character } from './math'
+import { label, type Plan, isEvent } from './model'
 export function Analysis({ d, open }: { d: Data; open: (r: Row) => void }) {
-  const [k, K] = useState(d.groups.has('1') ? '1' : d.list[0].k)
-  const g = d.groups.get(k)!,
+  const [selected, setPool] = useState('1')
+  const g = d.groups.get(selected) ?? d.list[0],
+    k = g.k,
     gold = g.golds,
     months = useMemo(() => monthly(d.rows.filter((v) => v.k === k)), [d.rows, k]),
     dist = useMemo(() => distribution(g), [g])
   const ints = intervals(gold),
     pulls = Array.from({ length: 80 }, (_, i) => i + 1),
     s = streaks(gold)
-  const valid = g.limit === 80 && !g.invalid && !k.includes('待确认')
+  const valid = comparable(g)
   const p = valid ? percentile(ints) : null
-  const luck =
-    p == null
+  const luck = !valid
+    ? '暂不评级'
+    : p == null
       ? '样本不足'
       : p >= 90
         ? '极佳'
@@ -31,16 +43,15 @@ export function Analysis({ d, open }: { d: Data; open: (r: Row) => void }) {
             : p >= 10
               ? '偏非'
               : '较低'
-  const hist = dist.sorted,
-    target = gold.filter((v) => isTarget(v) && v.full).sort((a, b) => b.cost - a.cost)
-  const panel = (v?: Row, cost = false) =>
-    v ? (
-      <button className="text" onClick={() => open(v)}>
-        {v.name} · {cost ? v.cost : v.interval} 抽
-      </button>
-    ) : (
-      '暂无'
-    )
+  const hist = dist.sorted
+  const target = gold.filter((v) => isTarget(v) && v.full).sort((a, b) => b.cost - a.cost)[0]
+  const sameInterval = hist.length > 1 && hist[0].interval === hist.at(-1)!.interval
+  const record = (v: Row, cost = false) => (
+    <button className="text" onClick={() => open(v)}>
+      <span>{v.name}</span>
+      <b>{cost ? v.cost : bound(v)} 抽</b>
+    </button>
+  )
   const curve = valid && !g.low ? cumulative(five(g.pity)) : null
   const up =
     curve && isEvent(g.n) && g.guarantee !== null
@@ -59,57 +70,120 @@ export function Analysis({ d, open }: { d: Data; open: (r: Row) => void }) {
   )
   return (
     <>
-      <div className="toolbar">
-        <select aria-label="分析卡池" value={k} onChange={(e) => K(e.target.value)}>
+      <div className="toolbar analysis-filter">
+        <select aria-label="分析卡池" value={k} onChange={(e) => setPool(e.target.value)}>
           {d.list.map((q) => (
             <option key={q.k} value={q.k}>
               {label(q.k)}
             </option>
           ))}
         </select>
-        <span>完整出金区间 {ints.length} 段</span>
-        <small className="end">仅与社区概率模型对照，不代表全服排名</small>
+        <span>
+          完整出金区间 <b>{num(ints.length)}</b> 段
+        </span>
       </div>
-      <div className="analysisGrid">
-        <PullDistribution key={k} d={dist} open={open} />
+      {/* Reset the chart selection and month together. Siblings must not share a pool key. */}
+      <div className="analysisGrid" key={k}>
+        <PullDistribution d={dist} open={open} />
         <section className="panel">
           <div className="paneltop">
             <h2>运气对照</h2>
             <small>
-              {p == null ? '至少需要 3 段有效样本' : ints.length > 60 ? '正态近似' : '离散分布计算'}
+              {p == null
+                ? '社区模型'
+                : ints.length > 60
+                  ? '社区模型 · 正态近似'
+                  : '社区模型 · 离散分布'}
             </small>
           </div>
           <div className="rating">
-            <strong>{valid ? luck : '暂不评级'}</strong>
-            <span>{p == null ? '' : '模型百分位 ' + percent(p)}</span>
+            <strong>{luck}</strong>
+            <span>
+              {!valid
+                ? g.invalid
+                  ? '请先核对卡池记录'
+                  : '此池不适用 80 抽模型'
+                : p == null
+                  ? `还需 ${minSamples - ints.length} 段完整出金区间`
+                  : '模型百分位 ' + percent(p)}
+            </span>
           </div>
           <div className="facts">
-            <div>最快出金 {panel(hist[0])}</div>
-            <div>最晚出金 {panel(hist.at(-1))}</div>
-            <div>最贵限定 {panel(target[0], true)}</div>
-            {isEvent(g.n) && (
+            {hist.length > 1 && !sameInterval ? (
+              <>
+                <div>最快出金 {record(hist[0])}</div>
+                <div>最晚出金 {record(hist.at(-1)!)}</div>
+              </>
+            ) : (
+              <>
+                <div>
+                  本池唤取{' '}
+                  <b>
+                    {num(g.total)} 抽 · {num(gold.length)} 个五星
+                  </b>
+                </div>
+                {sameInterval ? (
+                  <div>
+                    完整出金{' '}
+                    <b>
+                      {num(hist.length)} 次 · 均为 {hist[0].interval} 抽
+                    </b>
+                  </div>
+                ) : hist.length ? (
+                  <div>完整出金 {record(hist[0])}</div>
+                ) : gold.length ? (
+                  <div>最近五星 {record(gold.at(-1)!)}</div>
+                ) : (
+                  <div>
+                    当前垫抽{' '}
+                    <b>
+                      {g.low && '≥'}
+                      {num(g.pity)} 抽
+                    </b>
+                  </div>
+                )}
+              </>
+            )}
+            {target && (hist.length > 1 || target.loss) && (
+              <div>最贵限定 {record(target, true)}</div>
+            )}
+            {isEvent(g.n) && gold.length > 0 && (
               <>
                 <div>
                   小保底胜率{' '}
-                  <b>
-                    {percent(s.percent)}　{s.w} 胜 {s.l} 负
-                  </b>
+                  {s.percent == null ? (
+                    <span>暂无</span>
+                  ) : (
+                    <b>
+                      {percent(s.percent)}　{s.w} 胜 {s.l} 负
+                    </b>
+                  )}
                 </div>
-                <div>
-                  最长连胜 / 连歪{' '}
-                  <b>
-                    {s.maxW} / {s.maxL} 次
-                  </b>
-                </div>
+                {s.w + s.l > 1 && (
+                  <div>
+                    最长连胜 / 连歪{' '}
+                    <b>
+                      {s.maxW} / {s.maxL} 次
+                    </b>
+                  </div>
+                )}
               </>
             )}
           </div>
         </section>
-        <MonthlyReport key={k} months={months} />
+        <MonthlyReport months={months} />
         <section className="panel">
           <div className="paneltop">
             <h2>未来出金概率</h2>
-            <small>{g.low ? '起点待确认' : '已垫 ' + g.pity + ' 抽'}</small>
+            <small>
+              {g.invalid
+                ? '记录待核对'
+                : g.low
+                  ? '起点待确认'
+                  : !valid
+                    ? '特殊卡池'
+                    : '模型估算 · 已垫 ' + g.pity + ' 抽'}
+            </small>
           </div>
           {curve ? (
             <>
@@ -119,13 +193,13 @@ export function Analysis({ d, open }: { d: Data; open: (r: Row) => void }) {
                 axis="抽"
                 y="%"
                 series={[
-                  { type: 'line', name: '至少一金 %', data: pulls.map((i) => pct(curve[i] ?? 1)) },
+                  { type: 'line', name: '至少一金', data: pulls.map((i) => (curve[i] ?? 1) * 100) },
                   ...(up
                     ? [
                         {
                           type: 'line',
-                          name: '至少一位 UP %',
-                          data: pulls.map((i) => pct(up[i] ?? 1)),
+                          name: '至少一位 UP',
+                          data: pulls.map((i) => (up[i] ?? 1) * 100),
                         },
                       ]
                     : []),
@@ -145,13 +219,13 @@ export function Analysis({ d, open }: { d: Data; open: (r: Row) => void }) {
           )}
         </section>
       </div>
-      <section className="panel space wide">
+      <section className="panel space wide cost-summary">
         <div className="paneltop">
           <h2>限定获取成本</h2>
           <small>跨卡池汇总 · 仅计完整周期 · 单位为抽</small>
         </div>
         {!targets.length ? (
-          <Nothing />
+          <Nothing text="暂无完整的限定获取周期" />
         ) : (
           <table>
             <thead>
@@ -199,7 +273,7 @@ export function Analysis({ d, open }: { d: Data; open: (r: Row) => void }) {
         )}
       </section>
       <p className="note">
-        出金分布只统计完整区间。点头像或沿曲线滑动查看累计占比，点曲线上的角色卡片查看详情。历史占比不预测下一抽。百分位越高，代表相同样本数下平均出金越早。连胜、连歪只计可判定的小保底。组合均耗为角色与专武各一份的均耗之和。
+        点头像或沿曲线滑动查看历史累计占比，点曲线上的卡片查看详情。模型百分位越高，表示与相同样本数的社区模型相比，平均出金越早，不代表全服排名。连胜、连歪只计可判定的小保底。组合均耗为角色与专武各一份的均耗之和。
       </p>
       <ModelInfo />
     </>
@@ -218,16 +292,6 @@ function ModelInfo() {
   )
 }
 const seq = (n: number) => Array.from({ length: n }, (_, i) => i)
-const probability = (p: number) =>
-  p === 0
-    ? '0%'
-    : p >= 1
-      ? '100%'
-      : p >= 0.99995
-        ? '>99.99%'
-        : p < 0.00005
-          ? '<0.01%'
-          : pct(p) + '%'
 export function Planner({ d, plan, save }: { d?: Data; plan: Plan; save: (p: Plan) => void }) {
   const c = d?.groups.get('1'),
     w = d?.groups.get('2')
@@ -274,8 +338,8 @@ export function Planner({ d, plan, save }: { d?: Data; plan: Plan; save: (p: Pla
     <div className="planGrid">
       <section className="panel form">
         <h2>持有资源</h2>
-        {field('星声', plan.star, 99999999, (v) => set('star', v))}
-        <div className="two">
+        <div className="resources">
+          {field('星声', plan.star, 99999999, (v) => set('star', v))}
           {field('浮金波纹', plan.chars, 99999, (v) => set('chars', v))}
           {field('铸潮波纹', plan.weps, 99999, (v) => set('weps', v))}
         </div>
@@ -302,13 +366,14 @@ export function Planner({ d, plan, save }: { d?: Data; plan: Plan; save: (p: Pla
             <button
               key={String(v)}
               className={v === guarantee ? 'active' : ''}
+              aria-pressed={v === guarantee}
               onClick={() => G(v)}
             >
               {v ? '大保底' : '小保底'}
             </button>
           ))}
         </div>
-        <small>
+        <small className="pity-source" data-manual={altered}>
           {altered
             ? '手动试算中，不修改真实垫抽'
             : !c || !w || c.low || w.low || c.invalid || w.invalid || c.guarantee == null
@@ -330,7 +395,11 @@ export function Planner({ d, plan, save }: { d?: Data; plan: Plan; save: (p: Pla
             [6, 1],
             [6, 5],
           ].map(([goal, weapon]) => (
-            <button key={goal + '+' + weapon} onClick={() => save({ ...plan, goal, weapon })}>
+            <button
+              key={goal + '+' + weapon}
+              aria-pressed={plan.goal === goal && plan.weapon === weapon}
+              onClick={() => save({ ...plan, goal, weapon })}
+            >
               {goal}+{weapon}
             </button>
           ))}
@@ -339,34 +408,54 @@ export function Planner({ d, plan, save }: { d?: Data; plan: Plan; save: (p: Pla
       <div>
         <section className="panel result">
           <div className="paneltop">
-            <h2>目标达成概率</h2>
+            <h2>
+              目标 {plan.goal}+{plan.weapon}
+            </h2>
             <small>
-              还需 {ret.nc} 个角色 · {ret.nw} 把专武
+              {ret.nc || ret.nw ? `还需 ${ret.nc} 位角色 · ${ret.nw} 把专武` : '已达成目标'}
             </small>
           </div>
-          <div className="resultNum">
-            <strong>{probability(ret.probability)}</strong>
-            <span>
-              {ret.max === 0 || !ret.missing
-                ? '现有资源足够保底'
-                : '保底还差 ' + num(ret.missing) + ' 星声'}
-            </span>
+          <div className="resultNum" aria-live="polite" aria-atomic="true">
+            <div>
+              <span>达成概率 · 估算</span>
+              <strong>{probability(ret.probability, ret.missing === 0)}</strong>
+            </div>
+            <div data-covered={!ret.missing}>
+              <span>{ret.missing ? '保底还差' : '保底缺口'}</span>
+              <strong>
+                {num(ret.missing)} <small>星声</small>
+              </strong>
+            </div>
           </div>
-          <Kpis
-            values={[
-              ['期望总抽数', dec(ret.mean)],
-              ['最坏总抽数', num(ret.maxC + ret.maxW)],
-              ['扣券后最多需', num(ret.max * 160) + ' 星声'],
-            ]}
-          />
+          {ret.maxC + ret.maxW > 0 && !ret.missing && <p className="covered">现有资源足够保底</p>}
+          <dl className="plan-measures">
+            <div>
+              <dt>期望抽数</dt>
+              <dd>
+                {dec(ret.mean)} <small>抽</small>
+              </dd>
+            </div>
+            <div>
+              <dt>最坏抽数</dt>
+              <dd>
+                {num(ret.maxC + ret.maxW)} <small>抽</small>
+              </dd>
+            </div>
+            <div>
+              <dt>扣券后最多需</dt>
+              <dd>
+                {num(ret.max * 160)} <small>星声</small>
+              </dd>
+            </div>
+          </dl>
           {ret.max > 0 && (
             <Chart
               x={points}
               series={[
                 {
-                  name: '达成率 %',
+                  name: '达成率',
                   type: 'line',
-                  data: ret.cdf.map(pct),
+                  data: ret.cdf.map((p) => p * 100),
                   areaStyle: { opacity: 0.07 },
                 },
               ]}
@@ -376,9 +465,14 @@ export function Planner({ d, plan, save }: { d?: Data; plan: Plan; save: (p: Pla
               line={idx}
             />
           )}
-          {ret.max > 0 && <small>横轴为扣除专用券后用星声补足的抽数，虚线为当前可用预算。</small>}
+          {ret.max > 0 && (
+            <small>
+              横轴为扣券后用星声补的抽数。虚线标出当前可补的 {num(idx)} 抽
+              {!ret.missing && '（已达保底）'}。
+            </small>
+          )}
         </section>
-        <section className="panel space wide">
+        <section className="panel space wide plan-budget">
           <h2>概率与资源缺口</h2>
           <table>
             <thead>
@@ -393,7 +487,7 @@ export function Planner({ d, plan, save }: { d?: Data; plan: Plan; save: (p: Pla
               {[50, 80, 90, 95, 100].map((v) => (
                 <tr key={v}>
                   <td>{v === 100 ? '绝对保底' : v + '%'}</td>
-                  <td>{ret.goal(v)}</td>
+                  <td>{num(ret.goal(v))}</td>
                   <td>{num(ret.goal(v) * 160)}</td>
                   <td>{num(Math.max(0, ret.goal(v) * 160 - plan.star))}</td>
                 </tr>

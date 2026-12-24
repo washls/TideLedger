@@ -19,6 +19,7 @@ import {
 } from '../src/model'
 import { rate, calculate, expectation, five, sum, percentile, character } from '../src/math'
 import { analyze, streaks, monthly, sample, intervals, paired } from '../src/stats'
+import { pullSummary, versionSummaries } from '../src/summary'
 import { extractRecordLink, readableLink, parseLink, request } from '../src/io'
 import {
   localCandidate,
@@ -135,6 +136,177 @@ test('歪后大保底与前置成本', () => {
   assert.equal(parsed.gold[1].outcome, '大保底')
   assert.equal(streaks(parsed.gold).percent, 0)
   assert.equal(streaks(parsed.gold).l, 1)
+})
+test('抽卡总结 · 只算完整成本，角色含前置歪，收获保留同秒重复次数', () => {
+  const weapon = r(cat['1409'].sig!, 2)
+  const d = analyze(
+    {
+      ...ten,
+      draws: [...draws, r('1102', 2), weapon, weapon, r('1409', 12), r('1503', 3)],
+      complete: ['1', '2'],
+    },
+    cat,
+  )
+  const before = JSON.stringify(d.rows)
+  const report = pullSummary(d)
+  assert.equal(report.average, (3 + 1 + 2 + 1) / 4)
+  assert.equal(report.character, 4)
+  assert.equal(report.weapon, 1.5)
+  assert.equal(report.winRate, 0)
+  assert.equal(report.rank, percentile([3, 1, 2, 1]))
+  assert.equal(report.golds.five, 6)
+  assert.equal(report.golds.limited, 4)
+  assert.equal(report.golds.standard, 2)
+  assert.equal(report.golds.cards.length, 3)
+  assert.equal(report.golds.cards.find((v) => v.row.id === weapon.id)?.count, 2)
+  assert.equal(report.golds.cards.find((v) => v.row.id === '1409')?.row.pool, 12)
+  assert.equal(JSON.stringify(d.rows), before)
+})
+test('抽卡总结 · 无五星、首段未知、特殊池及异常池不产生虚假评级', () => {
+  const empty = pullSummary(analyze({ ...ten, draws: [r('1102')] }, cat))
+  assert.equal(empty.average, null)
+  assert.equal(empty.character, null)
+  assert.equal(empty.weapon, null)
+  assert.equal(empty.winRate, null)
+  assert.deepEqual(empty.golds.cards, [])
+  const unknown = { ...r('1409'), id: '999999', name: '待核对角色' }
+  const d = analyze(
+    {
+      ...ten,
+      draws: [
+        unknown,
+        r('1503', 5),
+        r('1503', 7),
+        r('1503', 12),
+        r('1203', 12),
+        r('1409', 3),
+        r('1503', 3),
+      ],
+      complete: ['3', '5', '7', '12'],
+    },
+    cat,
+  )
+  const report = pullSummary(d)
+  assert.equal(report.samples, 2)
+  assert.equal(report.rank, null)
+  assert.equal(report.golds.pending, 2)
+  assert.equal(report.golds.standard + report.golds.pending + report.golds.limited, d.gold.length)
+  assert.equal(report.character, null)
+  const valid = pullSummary(analyze({ ...ten, draws: [r('1409'), r('1409'), r('1409')] }, cat))
+  assert.equal(valid.samples, 3)
+  assert.ok(valid.rank != null)
+})
+test('抽卡总结 · 连胜不跨卡池拼接，连歪跳过大保底', () => {
+  const d = analyze(
+    {
+      ...ten,
+      draws: [r('1409'), r('1409', 12), r('1503'), r('1409'), r('1503'), r('1409', 12)],
+      complete: ['1', '12'],
+    },
+    cat,
+  )
+  const report = pullSummary(d)
+  assert.deepEqual(report.tags, ['最快 1 抽出金', '角色 2 连 UP', '角色 2 连歪'])
+  assert.equal(report.winRate, 60)
+})
+test('近期版本 · 按国服日期切分，常驻和新手不混入，保留空版本及日历外记录', () => {
+  const at = (day: string, pool = 1) => ({ ...r('1102', pool), time: day + ' 00:00:00' })
+  const data = analyze(
+    {
+      ...ten,
+      draws: [
+        at('2024-05-22'),
+        at('2024-05-23'),
+        at('2026-09-29'),
+        at('2026-09-30'),
+        at('2026-11-11', 8),
+        at('2026-11-12', 3),
+        at('2026-12-21', 5),
+        ...[1, 2, 8, 9, 10, 11, 12, 13].map((pool) => at('2026-12-22', pool)),
+        at('2027-02-01'),
+        at('2027-02-02'),
+      ],
+    },
+    cat,
+  )
+  const v = versionSummaries(data.rows)
+  assert.deepEqual(
+    v.recent.map((s) => [s.version, s.total]),
+    [
+      ['4.0', 9],
+      ['3.8', 0],
+      ['3.7', 2],
+    ],
+  )
+  assert.deepEqual(
+    v.earlier.map((s) => s.version),
+    ['3.6', '1.0'],
+  )
+  assert.equal(v.unassigned, 2)
+  assert.equal(v.recent[0].four, 9)
+  assert.equal(v.recent[1].cards.length, 0)
+  assert.equal(v.recent[2].cards[0].count, 2)
+})
+test('近期版本 · 上下半切换精确到时刻，四星 UP 按卡池、主题和已知排期判定', () => {
+  const event = { ...r('1202'), time: '2026-12-22 11:00:00' }
+  const d = analyze(
+    {
+      ...ten,
+      draws: [
+        { ...r('1106'), time: '2026-12-03 09:59:59' },
+        { ...r('1106'), time: '2026-12-03 10:00:00' },
+        { ...r('1103'), time: '2026-12-03 10:00:00' },
+        { ...r('1503'), time: '2026-12-21 11:59:59' },
+        event,
+        { ...event, pool: 2 },
+        { ...event, pool: 10, topic: '边缘幻梦' },
+        { ...event, pool: 10, topic: '其他主题' },
+        { ...r('1213'), time: event.time },
+        { ...r('21020044', 2), time: event.time },
+        { ...event, time: '2027-01-14 10:00:00' },
+        { ...event, pool: 10, topic: '边缘幻梦', time: '2027-01-14 10:00:00' },
+      ],
+    },
+    cat,
+  )
+  const [latest, previous] = versionSummaries(d.rows).recent
+  assert.equal(previous.standard, 1)
+  assert.equal(previous.cards.find((c) => c.row.id === '1106')?.up, 1)
+  assert.equal(previous.cards.find((c) => c.row.id === '1103')?.up, 1)
+  assert.equal(latest.limited, 1)
+  assert.equal(latest.cards[0].row.outcome, '大保底')
+  assert.equal(latest.cards.find((c) => c.row.id === '1202')?.up, 3)
+  assert.equal(latest.cards.find((c) => c.row.id === '21020044')?.up, 1)
+  assert.equal(
+    latest.cards.reduce((n, c) => n + c.count, 0),
+    latest.five + latest.four,
+  )
+})
+test('近期版本 · 忆旅与活动池独立，联动返场按各自档期识别四星', () => {
+  const repeated = { ...r('1504', 10), topic: '边缘幻梦' }
+  const data = analyze(
+    {
+      ...ten,
+      draws: [
+        { ...repeated, time: '2026-06-08 11:00:00' },
+        r('1102', 12),
+        r('1102'),
+        r('1106', 12),
+        r('21050044', 13),
+        { ...repeated, time: '2027-02-01 11:59:59' },
+        { ...repeated, time: '2027-02-01 12:00:00' },
+      ],
+    },
+    cat,
+  )
+  const { recent, earlier } = versionSummaries(data.rows)
+  assert.equal(earlier[0].cards[0].up, 1)
+  assert.equal(recent[0].cards[0].up, 1)
+  assert.equal(recent[0].cards[0].count, 2)
+  const cards = recent[1].cards
+  assert.equal(cards.find((c) => c.row.id === '1102')?.up, 1)
+  assert.equal(cards.find((c) => c.row.id === '1106')?.up, 0)
+  assert.equal(cards.find((c) => c.row.id === '21050044')?.up, 1)
 })
 test('截断的第一金计下限，不计入小保底胜率', () => {
   const s = analyze({ ...ten, draws: [r('1409'), r('1603')], complete: [] }, cat)

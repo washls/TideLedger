@@ -24,8 +24,8 @@ import {
 } from 'lucide-react'
 import { initial, Notice, label, csv, type Plan, type Archive } from '../../src/model'
 import { analyze, sample, type Row } from '../../src/stats'
-import { Modal, num, GithubLink } from '../../src/common'
-import { Home, Gallery, Detail } from '../../src/records'
+import { Modal, num, GithubLink, SyncCounts } from '../../src/common'
+import { Home, Gallery, Detail, type HomeView } from '../../src/records'
 import { Analysis, Planner } from '../../src/analysis'
 import { drawReport } from '../../src/report'
 import { parseFile, combine, loadLedger, type Ledger } from './store'
@@ -60,6 +60,7 @@ setupMaterials((op,key,value='')=>new Promise<string>((resolve,reject)=>{
 }))
 
 function App({ start }: { start: Ledger }) {
+  const [homeView, setHomeView] = useState<HomeView>('卡池概况')
   const [optionsOpen, setOptionsOpen] = useState(false)
   const syncArea = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -91,7 +92,7 @@ function App({ start }: { start: Ledger }) {
     [panel, M] = useState(''),
     [msg, notify] = useState(''),
     [busy, B] = useState(''),
-    [report, S] = useState('')
+    [report, setReport] = useState<{ text: string; counts?: (number | null)[] }>()
   const [pending, F] = useState<Archive>(),
     [uidVisible, V] = useState(false),
     [alias, A] = useState('')
@@ -146,6 +147,7 @@ function App({ start }: { start: Ledger }) {
   }
   function go(i: number, k = '') {
     close()
+    setHomeView('卡池概况')
     K(k)
     P(i)
     main.current?.scrollTo(0, 0)
@@ -159,19 +161,15 @@ function App({ start }: { start: Ledger }) {
     close()
     E(e instanceof Notice ? e.message : '操作未能完成，请检查文件或网络。原有记录已保留。')
   }
-  function merge(a: Archive, extra = '') {
+  function merge(a: Archive, counts?: (number | null)[]) {
     const { ledger, added } = combine(state, a)
     if (!commit(ledger)) return
     showDemo(false)
-    S(
-      mask(a.uid) +
-        ' · 新增 ' +
-        num(added) +
-        ' 抽 · 共 ' +
-        num(ledger.accounts.find((u) => u.book.uid === a.uid)!.book.draws.length) +
-        ' 抽' +
-        extra,
-    )
+    const total = ledger.accounts.find((u) => u.book.uid === a.uid)!.book.draws.length
+    setReport({
+      text: `${mask(a.uid)} · 新增 ${num(added)} 抽 · 共 ${num(total)} 抽`,
+      counts,
+    })
     M('本次导入')
   }
   function sync(other = false) {
@@ -203,17 +201,7 @@ function App({ start }: { start: Ledger }) {
         controller.signal,
       )
       if (controller.signal.aborted) return
-      merge(
-        result.book,
-        '\n' +
-          (13 - result.failed.length) +
-          ' / 13 池查询成功' +
-          (result.failed.length ? '，未刷新 ' + result.failed.join('、') : '') +
-          '\n\n' +
-          result.counts
-            .map((n, i) => label(String(i + 1)) + '　' + (n === null ? '未刷新' : n + ' 抽'))
-            .join('\n'),
-      )
+      merge(result.book, result.counts)
     } catch (e) {
       if (!controller.signal.aborted) fail(e)
     } finally {
@@ -251,6 +239,7 @@ function App({ start }: { start: Ledger }) {
   window.mobileEvent = event
   window.tideBack = () => {
     if (optionsOpen) { setOptionsOpen(false); return }
+    const dateToggle = main.current?.querySelector<HTMLButtonElement>('.gallery-date[aria-expanded="true"]')
     const cover = document.querySelector('.cover-picker')?.closest('dialog')
     if (cover) {
       cover.dispatchEvent(new Event('cancel', { cancelable: true }))
@@ -259,7 +248,8 @@ function App({ start }: { start: Ledger }) {
     if (busy) {
       if (!busy.includes('清除')) cancel()
     } else if (row || panel || error) close()
-    else if (page) go(0)
+    else if (dateToggle) dateToggle.click()
+    else if (page || homeView !== '卡池概况') go(0)
     else native.exit()
   }
   async function picture() {
@@ -314,7 +304,7 @@ function App({ start }: { start: Ledger }) {
         </div>
       )}
       <main ref={main} aria-busy={!!busy} inert={!!busy}>
-        <div className={s.content} key={page + '-' + book?.uid}>
+        <div className={s.content} data-page={welcome ? 'welcome' : page} key={page + '-' + book?.uid}>
           {welcome ? (
             <div className={s.welcome}>
               <div className={s.cover}>
@@ -330,30 +320,40 @@ function App({ start }: { start: Ledger }) {
                   </p>
                 </div>
               </div>
-              {materialSwitch}
-              <button className="primary" onClick={() => sync()}>
-                <CloudDownload size={21} />
-                云鸣潮同步
-              </button>
-              <button onClick={paste}>
-                <Link size={20} />
-                粘贴记录链接
-              </button>
-              <button onClick={pick}>
-                <FolderOpen size={20} />
-                导入 JSON 备份
-              </button>
-              <small>支持直接粘贴整段网页报错，联网查询国服 13 个卡池。记录只保存在本机。</small>
-              <button
-                className="text"
-                onClick={() => {
-                  D(true)
-                  SP(demoPlan)
-                }}
-              >
-                查看演示档案
-                <ChevronRight size={16} />
-              </button>
+              <div className={s.welcomeActions}>
+                {materialSwitch}
+                <button className="primary" onClick={() => sync()}>
+                  <CloudDownload size={21} />
+                  云鸣潮同步
+                </button>
+                <div className={s.welcomeChoices}>
+                  <button onClick={paste}>
+                    <Link size={17} />
+                    粘贴记录链接
+                  </button>
+                  <button onClick={pick}>
+                    <FolderOpen size={17} />
+                    导入 JSON 备份
+                  </button>
+                </div>
+                <small>可粘贴网页报错全文，联网查询国服 13 个卡池。记录仅保存在本机。</small>
+                <div className={s.welcomeChoices}>
+                  <button
+                    className="text"
+                    onClick={() => {
+                      D(true)
+                      SP(demoPlan)
+                    }}
+                  >
+                    查看演示档案
+                    <ChevronRight size={16} />
+                  </button>
+                  <button className="text" onClick={() => go(3)}>
+                    独立试算
+                    <ChevronRight size={16} />
+                  </button>
+                </div>
+              </div>
             </div>
           ) : (
             <>
@@ -395,7 +395,16 @@ function App({ start }: { start: Ledger }) {
                   </button>
                 ) : null}
               </div>
-              {page === 0 && data && <Home d={data} open={R} browse={(k) => go(1, k)} />}
+              {page === 0 && data && book && (
+                <Home
+                  d={data}
+                  open={R}
+                  browse={(k) => go(1, k)}
+                  account={demo ? '演示档案' : 'UID ' + mask(book.uid)}
+                  view={homeView}
+                  change={setHomeView}
+                />
+              )}
               {page === 1 && data && <Gallery d={data} open={R} init={pool} exportImage={picture} />}
               {page === 2 && data && <Analysis d={data} open={R} />}
               {page === 3 && <Planner d={data} plan={plan} save={save} />}
@@ -461,7 +470,8 @@ function App({ start }: { start: Ledger }) {
               )}
               {panel === '本次导入' && (
                 <>
-                  <p className={s.copy}>{report}</p>
+                  <div className={s.importSummary}>{report?.text}</div>
+                  {report?.counts && <SyncCounts counts={report.counts} />}
                   <button className="primary" onClick={close}>
                     查看总览
                   </button>

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useLayoutEffect, useRef } from 'react'
 import { X, UserRound, Swords, ChevronRight, ArrowUpRight } from 'lucide-react'
 import * as echarts from 'echarts/core'
 import { LineChart } from 'echarts/charts'
@@ -25,6 +25,13 @@ export type Data = ReturnType<typeof analyze>
 export const num = (n: number) => n.toLocaleString('en-US')
 export const dec = (n: number | null) => (n == null ? '暂无' : n.toFixed(1))
 export const percent = (n: number | null) => (n == null ? '暂无' : n.toFixed(1) + '%')
+// A rounded estimate must not read as a guaranteed outcome.
+export function probability(p: number, guaranteed = p >= 1) {
+  if (guaranteed) return '100%'
+  if (p > 0.9999) return '>99.99%'
+  if (p > 0 && p < 0.0001) return '<0.01%'
+  return +(p * 100).toFixed(2) + '%'
+}
 export const bound = (r: Row) => (r.known ? '' : '≥') + r.interval
 export const cash = (r: Row) => (r.full ? '' : '≥') + r.cost
 export const day = (v: string) => v.slice(0, 10).replaceAll('-', '.')
@@ -90,8 +97,25 @@ export function Chart({
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const day = document.documentElement.dataset.theme === 'day'
-  useEffect(() => {
-    const chart = echarts.init(ref.current!, undefined, { renderer: 'canvas' })
+  // Keep the canvas and its interaction state while the theme or budget changes.
+  useLayoutEffect(() => {
+    const container = ref.current!
+    const chart = echarts.init(container, undefined, { renderer: 'canvas' })
+    const obs = new ResizeObserver(() => {
+      if (
+        chart.getWidth() !== container.clientWidth ||
+        chart.getHeight() !== container.clientHeight
+      )
+        chart.resize()
+    })
+    obs.observe(container)
+    return () => {
+      obs.disconnect()
+      chart.dispose()
+    }
+  }, [])
+  useLayoutEffect(() => {
+    const chart = echarts.getInstanceByDom(ref.current!)!
     const model = {
       type: 'value',
       nameTextStyle: { color: day ? '#596675' : '#a7afba' },
@@ -100,11 +124,14 @@ export function Chart({
       minInterval: y === '%' ? undefined : 1,
     }
     const option = {
-      animationDuration: 260,
+      animation: !matchMedia('(prefers-reduced-motion: reduce)').matches,
+      animationDuration: 220,
+      animationDurationUpdate: 130,
       color: day ? ['#996418', '#007479', '#755597'] : colors,
       textStyle: { fontFamily: 'Microsoft YaHei UI, sans-serif' },
       tooltip: {
         trigger: 'axis',
+        valueFormatter: y === '%' ? (v: number) => probability(v / 100) : undefined,
         renderMode: 'richText',
         backgroundColor: day ? '#ffffff' : '#272d36',
         borderColor: day ? '#ccd2d6' : '#505765',
@@ -153,18 +180,37 @@ export function Chart({
           : {}),
       })),
     }
-    chart.setOption(option)
-    const obs = new ResizeObserver(() => chart.resize())
-    obs.observe(ref.current!)
-    return () => {
-      obs.disconnect()
-      chart.dispose()
-    }
+    chart.setOption(option, { replaceMerge: ['series'] })
   }, [day, JSON.stringify({ x, series, y, line, axis })])
   return (
     <div className="plot" data-chart-theme={day ? 'day' : 'night'} style={{ height }} ref={ref} />
   )
 }
+export function SyncCounts({ counts }: { counts: (number | null)[] }) {
+  const failed = counts.flatMap((n, i) => (n === null ? [label(String(i + 1))] : []))
+  return (
+    <section className="sync-counts">
+      <div className="sync-outcome">
+        <strong>
+          {counts.length - failed.length} / {counts.length} 池查询成功
+        </strong>
+        {!!failed.length && <span>未刷新　{failed.join('、')}</span>}
+      </div>
+      <div className="summaryList">
+        {counts.map((n, i) => (
+          <div key={i}>
+            <span>{label(String(i + 1))}</span>
+            <strong className={n === null ? 'warn' : ''}>
+              {n === null ? '未刷新' : num(n) + ' 抽'}
+            </strong>
+          </div>
+        ))}
+      </div>
+      <small>0 抽表示查询成功但没有记录。未刷新表示本次查询失败，原有记录仍保留。</small>
+    </section>
+  )
+}
+
 export function Modal({
   title,
   close,
@@ -177,7 +223,8 @@ export function Modal({
   side?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  // Close while the dialog is still mounted so the browser restores keyboard focus.
+  useLayoutEffect(() => {
     const el = ref.current!
     el.showModal()
     return () => el.close()

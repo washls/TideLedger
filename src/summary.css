@@ -1,0 +1,571 @@
+.home-views,
+.recap-pools {
+  display: flex;
+  gap: 24px;
+  border-bottom: 1px solid var(--edge);
+}
+.home-views {
+  margin-bottom: var(--gap);
+  color: var(--muted);
+}
+.home-views button.ghost {
+  padding-inline: 3px;
+  font-size: 15px;
+}
+.home-views button.ghost,
+.recap-pools button.ghost {
+  flex: none;
+  min-height: 44px;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  outline-offset: -2px;
+  font-weight: 600;
+}
+.home-views button[aria-pressed='true'],
+.recap-pools button[aria-pressed='true'] {
+  border-color: var(--gold);
+  color: var(--gold);
+  font-weight: 600;
+}
+section.panel.recap-highlight {
+  --recap-number: clamp(19px, 2vw, 32px);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin-bottom: var(--gap);
+  padding: 0;
+}
+.recap-highlight[data-portrait='true'] {
+  --recap-glow: radial-gradient(ellipse 46% 140% at 88% 86%, var(--tint) 20%, transparent 100%);
+}
+.recap-art {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  top: -4%;
+  right: clamp(0px, 10% - 84px, 72px);
+  height: 162%;
+  max-width: 31%;
+  object-fit: cover;
+  object-position: center top;
+  -webkit-mask-image: linear-gradient(to right, transparent 12%, black 42%);
+  mask-image: linear-gradient(to right, transparent 12%, black 42%);
+}
+.recap-highlight .recap-intro h2 {
+  margin: 5px 0;
+  color: var(--gold);
+  font-size: clamp(27px, 2.6vw, 40px);
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.recap-tags,
+.recap-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+}
+.recap-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px 8px;
+}
+.recap-scope .recap-range span + span {
+  border-left: 1px solid var(--edge);
+  padding-left: 8px;
+  line-height: 1.1;
+}
+.recap-intro .recap-range {
+  --divider-gap: 8px;
+}
+.recap-tags {
+  --divider-gap: 12px;
+  row-gap: 3px;
+  color: var(--muted);
+  font-size: 13px;
+}
+/* 分隔线只在同一行的两项之间显示。 */
+.recap-highlight :is(.recap-range, .recap-tags) {
+  column-gap: calc(2 * var(--divider-gap));
+  overflow: hidden;
+}
+.recap-highlight :is(.recap-range, .recap-tags) span + span {
+  position: relative;
+}
+.recap-highlight :is(.recap-range, .recap-tags) span + span::before {
+  content: '';
+  position: absolute;
+  top: 15%;
+  bottom: 15%;
+  left: calc(-1 * var(--divider-gap));
+  border-left: 1px solid var(--edge);
+}
+.recap-totals,
+.recap-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  color: var(--muted);
+}
+.recap-metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.recap-highlight strong {
+  display: block;
+  font-size: var(--recap-number);
+  color: var(--text);
+  line-height: calc(var(--recap-number) * 1.35);
+  margin-bottom: 3px;
+}
+.recap-highlight strong[data-wide='true'] {
+  font-size: clamp(13px, 2vw, 20px);
+}
+.recap-metrics > div:first-child strong {
+  color: var(--gold);
+}
+.recap-highlight strong small {
+  font-size: max(10px, 0.55em);
+  color: inherit;
+  margin-left: 2px;
+}
+.recap-pulls,
+.recap-versions {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+}
+.recap-pulls .paneltop button {
+  font-size: 13px;
+}
+.recap-counts {
+  color: var(--muted);
+  margin: 10px 0 12px;
+}
+.recap-counts b {
+  color: var(--gold);
+  font-size: 1.17em;
+}
+.recap-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
+  gap: 8px;
+}
+.recap-items .recap-item {
+  position: relative;
+  display: block;
+  padding: 0;
+  overflow: hidden;
+}
+.recap-items .recap-item .avatar {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border: none;
+  border-radius: var(--small);
+  color: #fff5de;
+  background: linear-gradient(155deg, #70453c, #d4a463);
+  font-size: 20px;
+}
+.recap-items .recap-item[data-star='4'] .avatar {
+  background: linear-gradient(155deg, #39375a, #9275be);
+}
+.recap-pulls .recap-item[data-up='true'] .avatar {
+  outline: 1px solid #e9c47c;
+  outline-offset: -1px;
+}
+.recap-version .recap-item .avatar {
+  border-radius: var(--small) var(--small) 0 0;
+}
+.recap-version .recap-item > b {
+  display: block;
+  position: static;
+  color: #382e24;
+  background: #f2e8d7;
+  border-radius: 0;
+  padding: 0;
+  font-size: 12px;
+  line-height: 18px;
+}
+.recap-item > span:not(.avatar),
+.recap-item > b {
+  position: absolute;
+  font-size: 11px;
+  line-height: 16px;
+  color: #fff;
+  background: #15151cd9;
+  padding: 0 4px;
+  font-weight: 600;
+}
+.recap-item > span:not(.avatar) {
+  top: 0;
+  left: 0;
+  border-bottom-right-radius: 5px;
+  color: #ffe1a8;
+}
+.recap-item > b {
+  right: 0;
+  bottom: 0;
+  border-top-left-radius: 5px;
+}
+.recap-item > b[data-wide='true'] {
+  font-size: 10px;
+  padding-inline: 1px;
+}
+.recap-pools {
+  overflow-x: auto;
+  gap: 18px;
+  overscroll-behavior-x: contain;
+}
+.recap-line,
+.recap-history button.recap-line {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 12px;
+  padding: 9px 0;
+  align-items: center;
+  text-align: left;
+  color: var(--text);
+  white-space: normal;
+}
+.recap-current {
+  color: var(--blue);
+  border-bottom: 1px solid var(--line);
+}
+.recap-current svg {
+  justify-self: center;
+}
+.recap-line .avatar {
+  height: 36px;
+  width: 36px;
+  border-radius: var(--small);
+}
+.recap-line-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow-wrap: anywhere;
+}
+.recap-line-name b {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.recap-track {
+  display: block;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 3px;
+  background: var(--edge);
+  overflow: hidden;
+}
+.recap-track i {
+  display: block;
+  height: 100%;
+  background: #52b4a2;
+  border-radius: inherit;
+}
+.recap-track [data-level='mid'] {
+  background: #e3af4d;
+}
+.recap-track [data-level='late'] {
+  background: #e77f69;
+}
+.recap-scope,
+.recap-version-title,
+.recap-version[data-empty='true'] .recap-version-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 10px;
+}
+.recap-scope {
+  margin-block: 0 12px;
+}
+.recap-version[data-empty='true'] {
+  display: block;
+  padding-block: 12px;
+  color: var(--muted);
+  background: none;
+}
+.recap-version[data-empty='true'] .recap-version-title {
+  justify-content: flex-start;
+  align-items: baseline;
+  gap: 12px;
+}
+.recap-version-head {
+  min-width: 0;
+}
+.recap-measures {
+  display: grid;
+  grid-template-columns: 1fr 0.85fr 0.85fr 1.4fr;
+  align-items: baseline;
+  padding-block: 11px;
+  margin-top: 9px;
+  border-block: 1px solid var(--line);
+}
+.recap-measures > div {
+  display: grid;
+  gap: 2px;
+}
+.recap-measures > div:last-child {
+  text-align: right;
+}
+.recap-measures b {
+  font-size: clamp(19px, 1.55vw, 25px);
+  line-height: 1.25;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+.recap-measures > div:first-child b,
+.recap-measures > div:nth-child(2) b {
+  color: var(--gold);
+}
+.recap-measures[data-wide='true'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  row-gap: 10px;
+}
+.recap-measures[data-wide='true'] > div:nth-child(even) {
+  text-align: right;
+}
+.recap-version .recap-counts {
+  margin: 10px 0 0;
+}
+.recap-empty {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.recap-pages,
+button.recap-more {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin: 10px auto 0;
+  min-height: 44px;
+}
+.recap-pages button {
+  width: 44px;
+  height: 44px;
+}
+.recap-note {
+  margin-top: var(--gap);
+}
+.recap-note summary {
+  cursor: pointer;
+  width: fit-content;
+  line-height: 44px;
+}
+@media (hover: hover) {
+  .recap-item:hover {
+    outline: 2px solid var(--gold);
+  }
+  .recap-history button.recap-line:hover {
+    background: var(--tint);
+  }
+}
+@media (min-width: 761px) {
+  /* 总抽和均值占前两列，四项指标与它们共用一行。 */
+  section.panel.recap-highlight {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    padding: 16px clamp(18px, 2vw, 30px);
+  }
+  section.recap-highlight[data-portrait='true'] {
+    padding-right: 26%;
+    background-image: var(--recap-glow);
+  }
+  .recap-intro {
+    display: contents;
+  }
+  .recap-intro .recap-range,
+  .recap-intro h2,
+  .recap-tags {
+    grid-column: 1 / -1;
+  }
+  .recap-tags {
+    grid-row: 3;
+  }
+  .recap-totals,
+  .recap-metrics {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--edge);
+  }
+  .recap-pulls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .recap-version {
+    display: grid;
+    grid-template-columns: minmax(320px, 1fr) minmax(0, 2fr);
+    gap: 28px;
+  }
+  .recap-version > div:first-child {
+    align-self: start;
+  }
+  .recap-version .recap-items {
+    grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+  }
+  .recap-version .recap-empty {
+    align-self: center;
+    margin: 0;
+  }
+}
+@media (min-width: 761px) and (max-width: 940px) {
+  .recap-version {
+    grid-template-columns: minmax(280px, 0.8fr) minmax(0, 1fr);
+    gap: 18px;
+  }
+  .recap-version-head h2 {
+    font-size: 15px;
+  }
+  .recap-measures b {
+    font-size: 17px;
+  }
+}
+@media (max-width: 380px) {
+  .recap-version .recap-version-head h2 {
+    font-size: 15px;
+  }
+  .recap-measures b {
+    font-size: 16px;
+  }
+  .recap-metrics > div > span {
+    font-size: 11px;
+  }
+}
+@media (max-width: 1080px) {
+  .recap-intro .recap-range {
+    font-size: 11px;
+  }
+  .recap-tags,
+  .recap-totals,
+  .recap-metrics {
+    font-size: 12px;
+  }
+  .recap-items {
+    grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+    gap: 6px;
+  }
+}
+@media (max-width: 760px) {
+  .recap-intro {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    padding: 14px 14px 0;
+    background-image: var(--recap-glow);
+  }
+  .recap-art {
+    top: 0;
+    right: 0;
+    max-width: 50%;
+    height: 160%;
+  }
+  .recap-intro::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 28%;
+    z-index: -1;
+    background: linear-gradient(transparent, var(--panel));
+    pointer-events: none;
+  }
+  .recap-metrics {
+    border-top: 1px solid var(--edge);
+    --recap-number: clamp(17px, 5vw, 23px);
+    padding: 10px 2px;
+    text-align: center;
+  }
+  .recap-metrics > div + div {
+    border-left: 1px solid var(--edge);
+  }
+  .recap-totals {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0 16px;
+  }
+  .recap-totals > div {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: baseline;
+    gap: 6px;
+  }
+  .recap-totals strong {
+    margin: 0;
+    font-size: 18px;
+    line-height: 27px;
+  }
+  .recap-totals strong[data-wide='true'] {
+    font-size: 16px;
+  }
+  .recap-totals strong small {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .home-views {
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .home-views button.ghost {
+    flex: 1 0 auto;
+    font-size: 14px;
+  }
+  .recap-highlight[data-portrait='true'] :is(h2, .recap-range) {
+    max-width: 70%;
+  }
+  .recap-highlight .recap-intro h2 {
+    font-size: clamp(23px, 6.9vw, 29px);
+    margin-block: 7px;
+  }
+  .recap-tags {
+    --divider-gap: 7px;
+    color: var(--text);
+    margin: 7px 14px 14px;
+    font-size: 11px;
+  }
+  .recap-scope {
+    margin-bottom: 9px;
+  }
+  .recap-scope small {
+    font-size: 11px;
+  }
+  .recap-version .recap-counts {
+    margin: 7px 0 10px;
+  }
+  .recap-measures {
+    margin-top: 7px;
+    padding-block: 7px;
+  }
+  .recap-version[data-empty='true'] .recap-version-head {
+    align-items: center;
+    font-size: 12px;
+  }
+  .recap-version[data-empty='true'] .recap-version-title small {
+    display: none;
+  }
+  .recap-line-name,
+  .recap-counts,
+  .recap-totals {
+    font-size: 13px;
+  }
+  .recap-items {
+    grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+    gap: 5px;
+  }
+  .recap-version-head small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 520px) {
+  .recap-totals {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

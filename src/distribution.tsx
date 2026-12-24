@@ -1,5 +1,5 @@
 import { artURL } from './materialRuntime'
-import React, { useId, useState } from 'react'
+import React, { useId, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cat, dec, Nothing, num, percent } from './common'
 import { avg } from './math'
@@ -103,7 +103,6 @@ function Marker({ x, y, row, open }: { x: number; y: number; row: Row; open: (r:
       <g
         className="pull-hint"
         transform={'translate(' + bx + ' ' + by + ')'}
-        onPointerDown={(e) => e.stopPropagation()}
         onClick={() => open(row)}
       >
         <title>
@@ -162,6 +161,8 @@ function Curve({
 }) {
   const id = useId(),
     n = d.sorted.length
+  // Wait for direction before turning a tap on the marker or a vertical swipe into a drag.
+  const pending = useRef<{ id: number; x: number; y: number; hint: boolean } | null>(null)
   const row = d.sorted[index],
     current = d.byPull.get(row.interval)!
   const X = (x: number) => px(x, d.limit),
@@ -219,11 +220,34 @@ function Curve({
         }}
         onPointerDown={(e) => {
           if (!e.isPrimary || e.button !== 0) return
+          const hint = !!(e.target as Element).closest('.pull-hint')
+          pending.current =
+            hint || e.pointerType === 'touch'
+              ? { id: e.pointerId, x: e.clientX, y: e.clientY, hint }
+              : null
+          if (hint) return
           e.currentTarget.setPointerCapture(e.pointerId)
-          select(e, true)
+          if (!pending.current) select(e, true)
         }}
         onPointerMove={(e) => {
+          if (!e.isPrimary || !(e.buttons & 1)) return
+          const start = pending.current
+          if (start?.id === e.pointerId) {
+            const dx = Math.abs(e.clientX - start.x)
+            if (dx < 6 || (e.pointerType === 'touch' && dx < Math.abs(e.clientY - start.y))) return
+            pending.current = null
+            e.currentTarget.setPointerCapture(e.pointerId)
+          }
           if (e.currentTarget.hasPointerCapture(e.pointerId)) select(e, false)
+        }}
+        onPointerUp={(e) => {
+          const start = pending.current
+          if (start?.id !== e.pointerId) return
+          pending.current = null
+          if (!start.hint) select(e, true)
+        }}
+        onPointerCancel={() => {
+          pending.current = null
         }}
       >
         <defs>
@@ -276,7 +300,7 @@ function Curve({
         <Marker key={row.no} x={X(row.interval)} y={Y(current.count)} row={row} open={open} />
       </svg>
       <div className="pull-stat" aria-live="polite">
-        <strong>{row.interval} 抽内</strong>出金
+        <strong>{row.interval} 抽内</strong>历史占比
         <i />
         <span>
           {num(current.count)} / {num(n)} 次
@@ -321,7 +345,7 @@ export function PullDistribution({ d, open }: { d: Distribution; open: (r: Row) 
         )}
       </div>
       {!current ? (
-        <Nothing text="暂无完整出金区间" />
+        <Nothing text={d.limit === 1 ? '感恩定向池不统计出金区间' : '暂无完整出金区间'} />
       ) : (
         <div className="pull-body">
           <Curve d={d} index={index} pick={pick} open={open} />

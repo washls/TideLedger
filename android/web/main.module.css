@@ -11,6 +11,14 @@
   overscroll-behavior: contain;
   min-height: 0;
 }
+.phone main,
+.phone dialog {
+  scroll-padding-block: 10px 16px;
+}
+.phone input,
+.phone select {
+  scroll-margin-block: 8px;
+}
 .phone button {
   touch-action: manipulation;
   min-height: 44px;
@@ -129,7 +137,7 @@
 }
 
 .phone :global(label.mat-switch) { min-height:44px; padding:0; }
-.welcome :global(label.mat-switch) { justify-self:center; margin-block:-9px; }
+.welcome :global(label.mat-switch) { justify-self: center; }
 .syncActions, .syncPair { display:flex; align-items:center; }
 .syncPair { position:relative; }
 .syncPair > button:first-child { border-radius: var(--small) 0 0 var(--small); padding-inline: 10px 8px; }
@@ -156,20 +164,40 @@
 .heading button {
   padding: 6px 12px;
 }
+.content[data-page='welcome'] {
+  padding-bottom: 10px;
+}
 .welcome {
   display: grid;
-  gap: 12px;
+  width: 100%;
+  gap: 8px;
   max-width: 450px;
   margin: auto;
 }
-.welcome button {
-  min-height: 50px;
+.welcomeActions {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+.welcomeActions > button {
+  min-height: 48px;
   font-size: 16px;
 }
-.welcome small {
-  padding: 4px 8px;
+.welcomeChoices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.welcomeChoices button {
+  font-size: 14px;
+  padding-inline: 5px;
+  gap: 5px;
+}
+.welcomeActions small {
+  text-wrap: balance;
+  padding-inline: 4px;
   font-size: 13px;
-  line-height: 1.8;
+  line-height: 1.55;
 }
 .cover {
   position: relative;
@@ -177,11 +205,11 @@
   border: 1px solid var(--edge);
   border-radius: 12px;
   background: var(--panel);
-  height: clamp(200px, 38vh, 360px);
+  height: clamp(210px, 37vh, 360px);
   display: flex;
   align-items: flex-end;
   padding: 23px 17px;
-  margin: 4px 0 9px;
+  margin: 0;
 }
 .cover img {
   position: absolute;
@@ -307,6 +335,27 @@
   width: 20px;
   accent-color: var(--gold);
 }
+.importSummary {
+  font-size: 13px;
+  color: var(--muted);
+}
+.menu :global(.sync-counts) {
+  margin: 0 0 6px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.menu :global(.summaryList) {
+  margin-block: 8px;
+  column-gap: 14px;
+}
+.menu :global(.summaryList) > div {
+  gap: 4px;
+  padding-block: 7px;
+  align-items: baseline;
+}
+.menu :global(.sync-counts) small {
+  display: block;
+}
 .phone :global(.modalInner) {
   padding: 15px 17px 24px;
 }
@@ -317,13 +366,37 @@
 .phone :global(.planGrid) > div {
   min-width: 0;
 }
+.phone :global(.account-totals) summary {
+  padding: 0 0 0 2px;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 16px;
+  row-gap: 10px;
+  font-size: 12px;
+}
+.phone :global(.account-totals) summary > span {
+  padding-left: 10px;
+}
+.phone :global(.account-totals) summary > span:nth-child(4) {
+  border: none;
+}
+.phone :global(.account-totals) summary svg {
+  grid-area: 1 / 4 / 3;
+}
+.phone :global(.account-totals) b {
+  font-size: clamp(15px, 4.4vw, 19px);
+}
+.phone :global(.account-totals) small {
+  font-size: 11px;
+  margin-left: 2px;
+}
 .phone :global(.kpis) {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   padding: 13px 0;
   row-gap: 13px;
 }
-.phone :global(.kpis) > div {
-  padding: 0 8px;
+@media (min-width: 521px) {
+  .phone :global(.kpis) > div {
+    padding: 0 8px;
+  }
 }
 .phone :global(.kpis) strong {
   font-size: clamp(16px, 5vw, 22px);
@@ -331,6 +404,56 @@
 }
 .phone :global(.kpis) small {
   font-size: 11px;
+}
+.content[data-page='1'] {
+  padding-top: 8px;
+}
+.content[data-page='1'] .heading {
+  min-height: 32px;
+  margin-bottom: 6px;
+}
+.phone :global(.gallery-filters) {
+  gap: 6px;
+}
+.phone :global(.gallery-filters) :global(.search) {
+  height: 44px;
+}
+.phone :global(.gallery-date),
+.phone :global(.gallery-reset) {
+  min-height: 44px;
+  gap: 4px;
+  padding-inline: 9px;
+  font-size: 13px;
+}
+.phone :global(.gallery-selects) {
+  gap: 6px;
+}
+.phone :global(.gallery-selects) select {
+  padding: 0 5px;
+  font-size: 14px;
+}
+.phone :global(.gallery-selects) select:last-child {
+  min-width: 0;
+}
+.phone :global(.gallery-tools) {
+  gap: 9px;
+  margin: 4px 0 7px;
+}
+.phone :global(.gallery-tools) :global(.seg) {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  gap: 2px;
+}
+.phone :global(.gallery-tools) > button {
+  font-size: 13px;
+  gap: 5px;
+}
+.phone :global(.gallery-tools) > strong {
+  font-size: 12px;
+}
+.phone :global(.gallery-tools) button {
+  min-width: 44px;
 }
 .phone :global(.grid) {
   gap: 10px;
@@ -384,10 +507,15 @@
     width: 42px;
     height: 42px;
   }
-  .phone :global(.pool) :global(.flex) {
-    gap: 5px;
-    flex-wrap: wrap;
-    line-height: 1.42;
+  .phone :global(.pool-readout) {
+    gap: 4px 5px;
+  }
+  .phone :global(.pool-left),
+  .phone :global(.pool-title) span {
+    font-size: 12px;
+  }
+  .phone :global(.pool) :global(.pool-left) b {
+    font-size: 14px;
   }
   .phone :global(.pool) small {
     font-size: 11px;
@@ -399,33 +527,69 @@
     font-size: 16px;
   }
   .phone :global(.grid) {
+    row-gap: 8px;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .phone :global(.card) {
     padding: 0;
     max-width: none;
   }
+  .phone :global(.card) :global(.frame) {
+    aspect-ratio: 1.54;
+  }
+  .phone :global(.card) img:global(.portrait) {
+    width: 94%;
+    left: 3%;
+    top: -7%;
+  }
   .phone :global(.caption) {
-    padding: 44px 7px 7px;
+    padding: 5px 7px;
+    gap: 0;
+    line-height: 18px;
   }
   .phone :global(.caption) strong {
     font-size: 13px;
   }
   .phone :global(.caption) small {
-    font-size: 10px;
-    display: block;
+    font-size: 10.5px;
   }
   .phone :global(.caption) b {
     font-size: 12px;
   }
   .phone :global(.over) {
-    padding: 7px;
-    flex-wrap: wrap;
-    font-size: 10px;
+    padding: 5px;
   }
-  .phone :global(.badge) {
+  .phone :global(.badge),
+  .phone :global(.card) :global(.over) span {
     font-size: 10px;
-    padding: 0 5px;
+    padding: 0 4px;
+  }
+  .phone :global(.gallery-filters) {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .phone :global(.gallery-selects) {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 1.21fr 1fr 0.78fr;
+  }
+  .phone :global(.gallery-selects) select:first-child {
+    width: 100%;
+  }
+  .phone :global(#gallery-range):not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 6px;
+  }
+  .phone :global(#gallery-range) input {
+    width: 100%;
+    padding-inline: 5px;
+    font-size: 13px;
+  }
+  .phone :global(.gallery-tools) :global(.seg) svg {
+    display: none;
+  }
+  .phone :global(.gallery-tools) :global(.seg) button {
+    padding-inline: 8px;
   }
   .phone :global(.toolbar) {
     gap: 7px;
@@ -436,37 +600,50 @@
     padding: 0 6px;
     max-width: 100%;
   }
-  .phone :global(.toolbar) :global(.search) {
-    width: 100%;
-  }
-  .phone :global(.toolbar) input[type='date'] {
-    width: 33%;
-    padding: 0 3px;
-    font-size: 12px;
-  }
-  .phone :global(.toolbar) + :global(.paneltop) {
-    gap: 5px;
-    flex-wrap: wrap;
-  }
-  .phone :global(.toolbar) + :global(.paneltop) > strong {
-    width: 100%;
-    font-size: 13px;
-  }
   .phone :global(.seg) button,
-  .phone :global(.presets) button,
-  .phone :global(.toolbar) + :global(.paneltop) > button {
+  .phone :global(.presets) button {
     padding: 5px 8px;
     gap: 3px;
     font-size: 13px;
   }
-  .phone :global(.toolbar) + :global(.paneltop) button svg {
-    display: none;
+  .phone :global(.resources) input {
+    padding-inline: 5px;
+    font-size: 14px;
+  }
+  .phone :global(.form) :global(.split) {
+    margin-top: 14px;
+    padding-top: 10px;
+  }
+  .phone :global(.form) :global(.paneltop) {
+    padding-top: 3px;
+  }
+  .phone :global(.resultNum) {
+    grid-template-columns: 1.04fr 1fr;
+    gap: 6px;
+    margin: 12px 0;
+    font-size: 13px;
   }
   .phone :global(.resultNum) strong {
-    font-size: 32px;
+    font-size: clamp(23px, 7vw, 31px);
   }
-  .phone :global(.resultNum) span {
+  .phone :global(.resultNum) > div + div {
+    padding-left: 12px;
+  }
+  .phone :global(.plan-measures) {
+    gap: 6px;
+    padding: 10px 0 2px;
+  }
+  .phone :global(.plan-measures) dt,
+  .phone :global(.plan-measures) small {
+    font-size: 11px;
+  }
+  .phone :global(.plan-measures) dd {
+    font-size: 15px;
+  }
+  .phone :global(.result) > small {
+    display: block;
     font-size: 12px;
+    margin-top: 3px;
   }
   .phone :global(.panel) :global(.kpis) strong,
   .phone :global(.drawer) :global(.kpis) strong {
@@ -492,14 +669,52 @@
   }
 }
 @media (max-width: 360px) {
+  .welcomeChoices button {
+    font-size: 13px;
+  }
+  .welcomeActions small,
+  .menu :global(.summaryList) {
+    font-size: 12px;
+  }
+  .menu :global(.summaryList) {
+    column-gap: 10px;
+  }
   .content {
     padding: 10px 9px 23px;
   }
-  .phone :global(.toolbar) input[type='date'] {
-    width: 30%;
+  .phone :global(.grid) {
+    gap: 8px;
   }
+  .phone :global(.gallery-selects) select,
+  .phone :global(.gallery-filters) :global(.search) input,
   .phone :global(.toolbar) select {
     font-size: 13px;
+  }
+  .phone :global(.gallery-tools) {
+    gap: 5px;
+  }
+  .phone :global(.gallery-tools) > button svg,
+  .phone :global(.gallery-reset) svg {
+    display: none;
+  }
+  .phone :global(.gallery-tools) :global(.seg) button {
+    padding-inline: 6px;
+  }
+  .phone :global(.gallery-filters) :global(.search) {
+    padding-inline: 6px;
+  }
+  .phone :global(.card) :global(.frame) {
+    aspect-ratio: 1.44;
+  }
+  .phone :global(.card) img:global(.portrait) {
+    width: 100%;
+    left: 0;
+  }
+  .phone :global(.caption) {
+    padding: 5px 6px;
+  }
+  .phone :global(.caption) small {
+    font-size: 10px;
   }
   .phone :global(.panel) {
     padding: 10px;
@@ -507,8 +722,23 @@
   .phone :global(.seg) button {
     padding-inline: 6px;
   }
-  .phone :global(.kpis) > div {
-    padding: 0 5px;
+  .phone :global(.plan-budget) :is(th, td) {
+    padding-inline: 3px;
+  }
+  .phone :global(.plan-budget) :is(th, td):first-child {
+    padding-left: 0;
+  }
+  .phone :global(.plan-budget) :is(th, td):last-child {
+    padding-right: 0;
+  }
+  .phone :global(.account-totals) summary > span {
+    padding-left: 5px;
+  }
+  .phone :global(.pool) {
+    gap: 8px;
+  }
+  .phone :global(.pools) :global(.pool) {
+    padding-block: 10px;
   }
   .top b {
     font-size: 18px;
@@ -522,12 +752,17 @@
   .phone :global(.planGrid) {
     grid-template-columns: 300px minmax(0, 1fr);
   }
-  .phone :global(.toolbar) :global(.search) {
-    flex: 1 1 35%;
+  .phone :global(.form) :global(.resources) input {
+    font-size: 14px;
   }
-  .phone :global(.toolbar) input[type='date'] {
-    flex: 1 0 32%;
-    max-width: 43%;
+  .phone :global(.resultNum) strong {
+    font-size: clamp(24px, 3.3vw, 29px);
+  }
+  .phone :global(.resultNum) > div + div {
+    padding-left: 14px;
+  }
+  .phone :global(.gallery-selects) select:first-child {
+    width: 120px;
   }
   .phone :global(.grid) {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -535,12 +770,134 @@
   .phone :global(.pool) {
     gap: 10px;
   }
-  .phone :global(.pool) :global(.flex) {
-    gap: 4px;
-    flex-wrap: wrap;
+  .phone :global(.account-totals) summary {
+    grid-template-columns: repeat(6, minmax(0, 1fr)) 16px;
+  }
+  .phone :global(.account-totals) summary svg {
+    grid-area: auto;
+  }
+  .phone :global(.account-totals) summary > span:nth-child(4) {
+    border-left: 1px solid var(--line);
   }
 }
 
+@media (min-width: 701px) and (max-height: 480px) {
+  .welcome {
+    max-width: none;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    gap: 18px;
+  }
+  .welcomeActions {
+    gap: 5px;
+  }
+  .cover {
+    height: clamp(230px, calc(100vh - 118px), 330px);
+  }
+  .cover img:not(:global(.cover-photo)) {
+    width: 94%;
+    right: -14%;
+  }
+  .top {
+    height: 48px;
+  }
+  .dock {
+    padding-block: 1px max(1px, env(safe-area-inset-bottom));
+  }
+  .dock button {
+    flex-direction: row;
+    gap: 6px;
+    height: 44px;
+  }
+  .dock button[aria-current]::before {
+    top: -1px;
+  }
+  .content,
+  .content[data-page='1'] {
+    padding-top: 5px;
+  }
+  .content[data-page='0'] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 24px;
+  }
+  .content[data-page='0'] > * {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  .content[data-page='0'] .heading {
+    grid-area: 1 / 1;
+    margin-bottom: 8px;
+    justify-content: flex-start;
+    gap: 12px;
+  }
+  .content[data-page='0'] :global(.home-views) {
+    grid-area: 1 / 2;
+    margin-bottom: 8px;
+  }
+  .phone :global(.dashboard) {
+    margin-top: 8px;
+  }
+  .phone :global(.dashboard .panel) {
+    padding: 0 12px 8px;
+  }
+  .phone :global(.dashboard .paneltop) {
+    min-height: 44px;
+    margin-bottom: 0;
+  }
+  .phone :global(.dashboard .pool),
+  .phone :global(.dashboard .goldline) {
+    padding-block: 4px;
+  }
+  .phone :global(.pool-readout) {
+    row-gap: 2px;
+  }
+  .phone :global(.pool-pity) {
+    font-size: 18px;
+  }
+  .phone :global(.dashboard .avatar.big) {
+    width: 44px;
+    height: 44px;
+  }
+  .content[data-page='0'] :global(.recap-scope) {
+    margin-bottom: 7px;
+  }
+  .content[data-page='0'] :global(.recap-version[data-empty='true']) {
+    padding-block: 7px;
+  }
+  .content[data-page='1'] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 24px;
+  }
+  .content[data-page='1'] > * {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  .content[data-page='1'] .heading {
+    grid-area: 1 / 1;
+    gap: 8px;
+  }
+  .content[data-page='1'] :global(.gallery-tools) {
+    grid-area: 1 / 2;
+    margin: 0 0 6px;
+  }
+  .phone :global(.gallery-filters) {
+    margin-bottom: 7px;
+  }
+  .phone :global(.card) :global(.frame) {
+    aspect-ratio: 1.6;
+  }
+  .phone :global(.card) img:global(.portrait) {
+    width: 92%;
+    left: 4%;
+    top: -7%;
+  }
+  .phone :global(.caption) {
+    padding: 4px 8px;
+    gap: 0;
+  }
+}
 .cover img:global(.cover-photo) {
   inset: 0;
   height: 100%;

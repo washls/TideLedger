@@ -33,6 +33,7 @@ export type Pool = {
   invalid: boolean
 }
 export const isTarget = (r: Row) => ['小保底', '大保底', 'UP 未定', 'UP 武器'].includes(r.outcome)
+export const comparable = (g: Pool) => g.limit === 80 && !g.invalid && !g.k.includes('待确认')
 export function analyze(b: Archive, catalog: Catalog = {}) {
   const groups = new Map<string, Pool>(),
     rows: Row[] = [],
