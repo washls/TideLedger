@@ -1,11 +1,15 @@
 name: Review and sign TideLedger materials
 on:
   schedule:
-    - cron: '47 5 * * *'
+    - cron: '47 * * * *'
   workflow_dispatch:
     inputs:
       first_release:
         description: 'First publication only, compare against the bundled baseline'
+        type: boolean
+        default: false
+      verify_signer:
+        description: 'Verify the signing environment with a random challenge (no material signature)'
         type: boolean
         default: false
 permissions:
@@ -16,8 +20,94 @@ concurrency:
 env:
   PREVIOUS: ${{ github.event_name == 'workflow_dispatch' && inputs.first_release && '--bootstrap' || '--published' }}
 jobs:
-  review:
+  check:
     if: github.repository == 'washls/TideLedger' && github.ref == 'refs/heads/main' && vars.TIDE_MATERIAL_REVIEW == 'enabled'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.probe.outputs.run }}
+      audit: ${{ steps.probe.outputs.run == 'true' || (steps.probe.outputs.watch == 'true' && steps.marker.outputs.cache-hit != 'true') }}
+      source: ${{ steps.probe.outputs.source }}
+      serial: ${{ steps.probe.outputs.serial }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /src/materialKey.json
+            /src/materialProof.ts
+            /tools/material-check.mjs
+            /tools/material-health.mjs
+            /tools/material-source.ts
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - id: probe
+        name: Compare upstream digest and signed expiry
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LIVE: ${{ vars.TIDE_MATERIAL_SIGN == 'enabled' && vars.TIDE_MATERIAL_PUBLISH == 'enabled' }}
+        run: |
+          set -euo pipefail
+          mode="${PREVIOUS#--}"
+          if [[ "${{ inputs.verify_signer }}" == true && "$mode" == bootstrap ]]; then
+            echo "::error::Choose either a signer check or first publication"
+            exit 1
+          fi
+          if [[ "$LIVE" != true ]]; then
+            [[ "$mode" != bootstrap ]] || { echo "::error::Signing and publishing must be enabled first"; exit 1; }
+            mode=watch
+          fi
+          node tools/material-check.mjs --mode "$mode"
+      # Before distribution is authorized, remember only which upstream digest was reviewed.
+      # This cache is never trusted for a release decision and stores no game content.
+      - id: marker
+        if: steps.probe.outputs.watch == 'true'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: _work/observed.sha256
+          key: material-observed-v1-${{ steps.probe.outputs.source }}
+          lookup-only: true
+      - if: steps.marker.outputs.cache-hit == 'true'
+        run: echo 'Already reviewed in watch mode. No download, signing or distribution.' >> "$GITHUB_STEP_SUMMARY"
+  verify-signer:
+    if: github.repository == 'washls/TideLedger' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.verify_signer && !inputs.first_release && vars.TIDE_MATERIAL_SIGN == 'enabled'
+    environment: material-signing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /src/materialKey.json
+      - name: Check the key against the public key shipped to clients
+        env:
+          TIDE_MATERIAL_PKCS8: ${{ secrets.TIDE_MATERIAL_PKCS8 }}
+        run: |
+          node --input-type=module <<'JS'
+          import { createPrivateKey, createPublicKey, randomBytes, sign, verify } from 'node:crypto'
+          import { readFileSync } from 'node:fs'
+          const raw = Buffer.from(process.env.TIDE_MATERIAL_PKCS8 || '', 'base64')
+          delete process.env.TIDE_MATERIAL_PKCS8
+          const secret = createPrivateKey({key:raw, type:'pkcs8', format:'der'})
+          raw.fill(0)
+          const { spki } = JSON.parse(readFileSync('src/materialKey.json', 'utf8'))
+          const pub = createPublicKey({key: Buffer.from(spki, 'base64'), type:'spki', format:'der'})
+          const challenge = Buffer.concat([Buffer.from('TideLedger key check\0'), randomBytes(32)])
+          const signature = sign('sha256', challenge, {key:secret, dsaEncoding:'ieee-p1363'})
+          if (!verify('sha256', challenge, {key:pub, dsaEncoding:'ieee-p1363'}, signature))
+            throw Error('Signing key does not match client')
+          console.log('Random challenge verified with the pinned TideLedger public key.')
+          JS
+  review:
+    needs: check
+    if: needs.check.outputs.audit == 'true'
+    env:
+      TIDE_EXPECTED_SOURCE: ${{ needs.check.outputs.source }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -34,9 +124,23 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install --no-install-recommends -y clamav clamav-freshclam
           sudo systemctl stop clamav-freshclam || true
-          sudo freshclam
-      - run: npm run materials -- audit --live "$PREVIOUS"
+          sudo freshclam --stdout
+      - name: Scan and validate the pinned upstream archive
+        env:
+          RELEASING: ${{ needs.check.outputs.run }}
+        run: |
+          mode="$PREVIOUS"
+          if [[ "$RELEASING" != true ]]; then mode=--bootstrap; fi
+          npm run materials -- audit --live "$mode"
+      - if: needs.check.outputs.run != 'true'
+        run: printf '%s\n' "$TIDE_EXPECTED_SOURCE" > _work/observed.sha256
+      - if: needs.check.outputs.run != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: _work/observed.sha256
+          key: material-observed-v1-${{ needs.check.outputs.source }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: needs.check.outputs.run == 'true' && vars.TIDE_MATERIAL_PUBLISH == 'enabled'
         with:
           name: reviewed
           path: |
@@ -46,8 +150,8 @@ jobs:
           retention-days: 1
           compression-level: 0
   sign:
-    needs: review
-    if: vars.TIDE_MATERIAL_SIGN == 'enabled'
+    needs: [check, review]
+    if: needs.check.outputs.run == 'true' && vars.TIDE_MATERIAL_SIGN == 'enabled' && vars.TIDE_MATERIAL_PUBLISH == 'enabled'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: material-signing
@@ -64,10 +168,13 @@ jobs:
         with:
           name: reviewed
           path: _work/material-review
+      - name: Bundle the signer without credentials
+        run: ./node_modules/.bin/esbuild tools/material-pipeline.ts --bundle --platform=node --target=node24 --external:sharp --outfile=_work/material-pipeline.cjs
       - name: Revalidate and sign on a separate runner
         env:
           TIDE_MATERIAL_PKCS8: ${{ secrets.TIDE_MATERIAL_PKCS8 }}
-        run: npm run materials -- sign "$PREVIOUS"
+          TIDE_EXPECTED_SOURCE: ${{ needs.check.outputs.source }}
+        run: node _work/material-pipeline.cjs sign "$PREVIOUS"
       - run: npm run materials -- verify
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -77,7 +184,7 @@ jobs:
           retention-days: 2
           compression-level: 0
   publish:
-    needs: sign
+    needs: [check, sign]
     if: vars.TIDE_MATERIAL_PUBLISH == 'enabled'
     environment: material-distribution
     runs-on: ubuntu-24.04
@@ -85,6 +192,18 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /src/materialKey.json
+            /src/materialProof.ts
+            /tools/material-publish.mjs
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: signed
@@ -92,11 +211,6 @@ jobs:
       - name: Upload content before the manifest, outside the application update channel
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          tag=tide-materials-v1
-          if [[ "$PREVIOUS" == "--bootstrap" ]]; then
-            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" --title '潮迹 · 已签名素材' --notes '素材专用通道'
-          fi
-          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" signed/tide-*.zip --clobber
-          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" signed/tide-manifest.json --clobber
+          TIDE_EXPECTED_SOURCE: ${{ needs.check.outputs.source }}
+          TIDE_EXPECTED_SERIAL: ${{ needs.check.outputs.serial }}
+        run: node tools/material-publish.mjs

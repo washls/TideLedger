@@ -1,14 +1,8 @@
 import { inflateSync } from 'fflate'
+import { decoder, ensure, maxPack, MiB } from './materialProof'
+export { decoder, encoder, digestPattern, ensure, maxPack, MiB } from './materialProof'
 
-export const MiB = 1024 * 1024
-export const maxPack = 64 * MiB
 export const imagePath = /^(icons|portraits)\/[1-9]\d{0,14}\.webp$/
-export const digestPattern = /^[0-9a-f]{64}$/
-export const decoder = new TextDecoder('utf-8', { fatal: true })
-export const encoder = new TextEncoder()
-export function ensure(ok: unknown, msg = '素材格式或完整性校验失败'): asserts ok {
-  if (!ok) throw new Error(msg)
-}
 export async function sha(bytes: Uint8Array) {
   return Array.from(
     new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>)),

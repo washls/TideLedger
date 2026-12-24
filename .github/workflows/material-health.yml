@@ -1,0 +1,45 @@
+name: Check TideLedger material channel health
+on:
+  schedule:
+    - cron: '23 6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  health:
+    if: github.repository == 'washls/TideLedger' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /src/materialProof.ts
+            /src/materialKey.json
+            /tools/material-health.mjs
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check workflow activity and signature expiration
+        env:
+          LIVE: ${{ vars.TIDE_MATERIAL_PUBLISH == 'enabled' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$LIVE" != true ]]; then args+=(--check-only); fi
+          node tools/material-health.mjs "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Warn before both schedules could be suspended
+        if: always()
+        run: |
+          set -euo pipefail
+          days=$(( ($(date +%s) - $(git show -s --format=%ct HEAD)) / 86400 ))
+          if (( days >= 50 )); then
+            echo "::warning::No main commit in $days days. Check scheduled workflows before 60 days of repository inactivity."
+            echo "Latest main commit is $days days old. Check repository activity and scheduled workflows." >> "$GITHUB_STEP_SUMMARY"
+            if (( days == 50 || days == 57 || days == 59 )); then exit 1; fi
+          fi

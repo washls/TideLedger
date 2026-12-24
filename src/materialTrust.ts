@@ -1,94 +1,18 @@
-import pinned from './materialKey.json'
-import {
-  decoder,
-  encoder,
-  digestPattern,
-  ensure,
-  maxPack,
-  memoryPack,
-  MiB,
-  sha,
-  type Reader,
-} from './materialZip'
+import { bad, pin, verifyProof, type Proof, type Seal } from './materialProof'
+import { decoder, ensure, maxPack, memoryPack, sha, type Reader } from './materialZip'
 import type { Catalog } from './model'
 
-export const pin = pinned.spki
-export const repo = 'https://github.com/washls/TideLedger/releases/'
-export const channel = 'tide-materials-v1/'
-export const feed = repo + 'download/' + channel + 'tide-manifest.json'
-export const signedFile = /^tide-materials-v1\/tide-(?:delta-)?[0-9a-f]{64}\.zip$/
-export type Proof = { payload: string; signature: string }
-export type Seal = {
-  scope: 'TideLedger/materials/v1'
-  serial: number
-  expires: number
-  catalog: string
-  archive: string
-  size: number
-  delta?: { from: string; hash: string; size: number }
-}
-export const ttl = 30 * 86400000
-const bad = '素材签名缺失或不可信，已拒绝更新'
-function bytes(input: string) {
-  return Uint8Array.from(atob(input), (c) => c.charCodeAt(0))
-}
-// No URLs, key IDs or algorithms are selected by the submitted file.
-export async function verifyProof(proof: Proof, key = pin, fresh = true): Promise<Seal> {
-  let m: Seal
-  try {
-    ensure(
-      typeof proof.payload === 'string' &&
-        proof.payload.length <= 8192 &&
-        typeof proof.signature === 'string' &&
-        /^[A-Za-z0-9+/]{86}==$/.test(proof.signature),
-    )
-    const publicKey = await crypto.subtle.importKey(
-      'spki',
-      bytes(key),
-      { name: 'ECDSA', namedCurve: 'P-256' },
-      false,
-      ['verify'],
-    )
-    ensure(
-      await crypto.subtle.verify(
-        { name: 'ECDSA', hash: 'SHA-256' },
-        publicKey,
-        bytes(proof.signature),
-        encoder.encode(proof.payload),
-      ),
-    )
-    m = JSON.parse(proof.payload)
-    ensure(
-      m.scope === 'TideLedger/materials/v1' &&
-        Number.isSafeInteger(m.serial) &&
-        m.serial > 0 &&
-        Number.isSafeInteger(m.expires) &&
-        m.expires > m.serial &&
-        m.expires - m.serial <= ttl &&
-        Number.isSafeInteger(m.size) &&
-        m.size >= 22 &&
-        m.size <= maxPack &&
-        digestPattern.test(m.archive) &&
-        digestPattern.test(m.catalog),
-    )
-    if (m.delta !== undefined)
-      ensure(
-        digestPattern.test(m.delta.from) &&
-          digestPattern.test(m.delta.hash) &&
-          Number.isSafeInteger(m.delta.size) &&
-          m.delta.size >= 22 &&
-          m.delta.size < 3 * MiB,
-      )
-  } catch {
-    throw Error(bad)
-  }
-  if (fresh)
-    ensure(
-      m.serial <= Date.now() + 300000 && m.expires > Date.now(),
-      '素材签名已过期或尚未生效，请核对系统时间',
-    )
-  return m
-}
+export {
+  pin,
+  repo,
+  channel,
+  feed,
+  signedFile,
+  ttl,
+  verifyProof,
+  type Proof,
+  type Seal,
+} from './materialProof'
 export function checkFloor(next: Seal, head?: Seal) {
   ensure(
     !head ||

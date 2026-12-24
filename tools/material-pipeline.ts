@@ -27,11 +27,12 @@ import {
   type Seal,
 } from '../src/materialTrust'
 
+import { origin, sourceURL, validateSource } from './material-source'
+
 const work = '_work/material-review',
   staged = work + '/reviewed.zip',
   output = '_work/material-signed'
 const hash = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
-const origin = 'https://github.com/juliy819/wuwa-gacha-tool-resources/releases/'
 const read = (file: string) => {
   const s = fs.lstatSync(file)
   ensure(s.isFile() && s.size > 0 && s.size <= maxPack)
@@ -91,23 +92,15 @@ async function fetchFile(url: string, limit: number) {
   }
   throw Error('素材下载跳转过多')
 }
+function checkSource(hash: string) {
+  ensure(typeof hash === 'string' && digestPattern.test(hash))
+  if (process.env.GITHUB_ACTIONS === 'true')
+    ensure(process.env.TIDE_EXPECTED_SOURCE === hash, '上游清单已变化，等待下次检查')
+}
 async function upstream() {
-  const m = JSON.parse(
-    decoder.decode(await download(origin + 'latest/download/resource-manifest.json', 65536)),
-  )
-  const tag = String(m.archive_url).split('/').at(-2)
-  ensure(
-    m.schema === 1 &&
-      tag &&
-      /^resources-\d{4}\.\d{2}\.\d{2}-[a-f0-9]{8}$/.test(tag) &&
-      digestPattern.test(m.archive_sha256) &&
-      digestPattern.test(m.catalog_sha256) &&
-      tag.endsWith(m.catalog_sha256.slice(0, 8)) &&
-      m.archive_url === origin + 'download/' + tag + '/resource-pack.zip' &&
-      Number.isSafeInteger(m.archive_size) &&
-      m.archive_size > 22 &&
-      m.archive_size <= maxPack,
-  )
+  const m = JSON.parse(decoder.decode(await download(sourceURL, 65536)))
+  validateSource(m, maxPack, digestPattern)
+  checkSource(m.archive_sha256)
   const bytes = await download(m.archive_url, m.archive_size)
   ensure(bytes.length === m.archive_size && hash(bytes) === m.archive_sha256)
   return { bytes, catalog: m.catalog_sha256 }
@@ -140,7 +133,14 @@ async function previous() {
     const seal = await verifyProof(proof, pin, false)
     raw = await download(repo + 'download/' + channel + 'tide-' + seal.archive + '.zip', maxPack)
     const signed = await unpackSigned(memoryPack(raw), pin, false)
-    ensure(signed.seal.archive === seal.archive && signed.seal.serial === seal.serial)
+    // A renewal can publish the identical archive with a newer signed footer
+    // before its detached receipt is switched. Both signatures must be valid.
+    ensure(
+      signed.seal.archive === seal.archive &&
+        signed.seal.catalog === seal.catalog &&
+        signed.seal.size === seal.size &&
+        signed.seal.serial >= seal.serial,
+    )
   } else if (fs.existsSync(output + '/tide-manifest.json')) {
     const seal = await verifyProof(
       JSON.parse(decoder.decode(read(output + '/tide-manifest.json'))),
@@ -281,6 +281,7 @@ async function seal() {
       ['Microsoft Defender', 'ClamAV'].includes(reportFile.engine),
     '素材审核报告缺失或产物已更改',
   )
+  checkSource(reportFile.source)
   const { catalog, clean, old, report } = await inspect(input, false)
   const serial = Date.now()
   ensure(!old || serial > old.serial)
@@ -288,6 +289,7 @@ async function seal() {
     scope: 'TideLedger/materials/v1',
     serial,
     expires: serial + ttl,
+    source: reportFile.source,
     catalog,
     archive: report.archive,
     size: clean.length,
