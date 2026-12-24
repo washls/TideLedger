@@ -119,6 +119,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
           (plan.reason === 'watch') +
           '\nsource=' +
           plan.hash +
+          '\nupstream_tag=' +
+          plan.tag +
           '\nserial=' +
           (plan.serial ?? 0) +
           '\n',

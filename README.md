@@ -5,6 +5,7 @@
   <a href="https://github.com/washls/TideLedger/releases/download/v1.1.0/TideLedger-v1.1.0-Windows-x64.zip"><strong>下载 Windows 免安装版</strong></a>
   · <a href="https://github.com/washls/TideLedger/releases/download/v1.1.0/TideLedger-v1.1.0-Android.apk"><strong>下载安卓 APK</strong></a>
   · <a href="https://github.com/washls/TideLedger/releases/tag/v1.1.0">更新说明</a>
+  · <a href="#素材更新与安全">图鉴素材更新</a>
 </p>
 
 上一个五星用了多少抽？这个月的星声都花在哪个池？手里的资源够不够抽到下一位限定角色和专武？潮迹把每个账号的唤取记录保存在本机，按卡池追踪保底，并把当前垫抽带入预算计算。Windows 和安卓都支持离线浏览、日夜主题和演示档案。
@@ -82,11 +83,24 @@ Windows 应用未做代码签名。安卓已通过安装包校验和手机尺寸
 
 ## 素材更新与安全
 
-「同步时更新素材」默认开启，Windows 由「同步记录」右侧箭头进入，Android 点总览「同步记录」右侧箭头，粘贴记录时也能选择。关闭后只同步抽卡记录。两端都会在本机记住选择，手动更新不受影响。
+**Windows 和安卓从 1.1.0 起都能单独更新图鉴，无需重装应用。** 打开「数据管理 → 素材管理」，可以查看素材版本、角色和武器数量及签名状态。
 
-- 潮迹先审核[上游素材](https://github.com/juliy819/wuwa-gacha-tool-resources)，对新图重编码，再独立签名。两端先验签再校验目录和图片摘要。未签名、篡改、过期或旧版更新会被拒绝。
-- 打开「数据管理 → 素材管理」可以查看签名状态、补图、导入潮迹签名 ZIP、回退或清理。本次发布仅提供两端应用，独立的签名素材下载通道尚未开放。[操作说明](docs/使用说明.md#素材管理) · [审核与签名](docs/开发说明.md#素材库的来源与维护)
-- 素材检查只向固定 GitHub 渠道请求公开文件，不传 UID、个人物品列表、记录或登录凭据。断网时仍可使用内置库和已验证的缓存，素材失败不影响抽卡记录入库。
+| 想做什么 | 操作 |
+| --- | --- |
+| 更新图鉴 | 点「检查素材更新」。程序会复用本机已有的图片。 |
+| 同步时自动检查 | 在「同步记录」右侧的箭头菜单切换「同步时更新素材」。默认开启，关闭后仍可手动检查。 |
+| 修复缺图 | 点「重新下载缺失素材」。更新后显示异常时，可以「回退到上一版素材」。 |
+| 离线导入 | 在[潮迹素材发布页](https://github.com/washls/TideLedger/releases/tag/tide-materials-v1)点「下载当前签名 ZIP」，原样传到设备，再点「导入离线素材包」。 |
+
+潮迹计划每小时检查一次上游清单。发现新内容后，工作流会扫描素材包、校验目录和图片，并对新图重新编码。审核通过后由潮迹签名发布。客户端会拒绝签名无效、已过期或版本过旧的包。素材检查不发送 UID、抽卡记录或登录凭据。
+
+### 素材来源声明
+
+感谢 [juliy819/wuwa-gacha-tool-resources](https://github.com/juliy819/wuwa-gacha-tool-resources) 整理角色、武器、专武关联及图鉴图片。根据[上游说明](https://github.com/juliy819/wuwa-gacha-tool-resources#readme)，角色与武器资料、图标和角色立绘来自 [nanoka.cc《鸣潮》资料站](https://ww.nanoka.cc/)。
+
+[《鸣潮》](https://mc.kurogames.com/main/) 的名称、商标和游戏美术归库洛游戏及相应权利人所有，不适用潮迹的代码许可证。潮迹是非官方工具。潮迹签名仅用于核验发布者和文件完整性，不代表官方或上游授权、认可或背书。
+
+[素材包说明](docs/materials/README.md) · [来源与权属](docs/第三方说明.md) · [审核与签名](docs/开发说明.md#素材库的来源与维护) · [反馈素材问题](https://github.com/washls/TideLedger/issues/new)
 
 <details>
 <summary>查看素材管理界面</summary>
@@ -120,7 +134,7 @@ Windows 免安装版读取 `潮迹.exe` 同目录的 `data`。从新的解压目
 
 **无法检查素材更新，还能同步记录吗？**
 
-可以。记录查询和素材检查分别运行。当前公开版内置 67 位角色和 128 把武器，独立签名素材下载通道尚未开放，不影响记录查询和离线统计。
+可以。记录同步和素材检查各自运行。1.1.0 内置 67 位角色和 128 把武器，暂时访问不了 GitHub 时也能保留新记录。恢复连接后再检查，或从[素材发布页](https://github.com/washls/TideLedger/releases/tag/tide-materials-v1)下载签名包离线导入。无需清空存档。
 
 ## 开发与反馈
 
@@ -134,4 +148,4 @@ Windows 免安装版读取 `潮迹.exe` 同目录的 `data`。从新的解压目
 
 潮迹原创代码采用 [PolyForm Noncommercial License 1.0.0](LICENSE)，限非商业使用。修改和再分发须遵守许可条款。
 
-《鸣潮》的名称、商标及角色和武器素材归各自权利人所有，不在上述许可范围内。
+游戏素材的来源及权利归属见[素材来源声明](#素材来源声明)。

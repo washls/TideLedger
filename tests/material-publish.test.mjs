@@ -60,6 +60,7 @@ function setup(t, { old, empty = false, fresh = fixture(), intercept = () => {} 
     PREVIOUS: old ? '--published' : '--bootstrap',
     TIDE_EXPECTED_SOURCE: source,
     TIDE_EXPECTED_SERIAL: String(old?.serial ?? 0),
+    TIDE_UPSTREAM_TAG: 'resources-2026.12.23-939499b1',
   }
   const assets = new Map()
   let next = 20
@@ -116,8 +117,16 @@ function setup(t, { old, empty = false, fresh = fixture(), intercept = () => {} 
       assert.equal(body.make_latest, 'false')
       assert.equal(body.target_commitish, env.GITHUB_SHA)
       assert.equal(body.tag_name, tag)
+      assert.ok(body.body.includes('素材来源声明'))
+      release.body = body.body
       exists = true
       return Response.json(snapshot(), { status: 201 })
+    }
+    if (method === 'PATCH' && suffix === '/11') {
+      assert.deepEqual(Object.keys(body), ['body'])
+      assert.ok(find(manifest) && find(fresh.name))
+      release.body = body.body
+      return Response.json(snapshot())
     }
     if (upload) {
       assert.ok(!find(name))
@@ -153,28 +162,39 @@ function setup(t, { old, empty = false, fresh = fixture(), intercept = () => {} 
 
 test('bootstrap creates a dedicated prerelease or reuses an empty one, ZIP before manifest', async (t) => {
   for (const empty of [false, true]) {
-    const { publish, fresh, assets, calls, find } = setup(t, { empty })
+    const { publish, fresh, assets, calls, find, release, env } = setup(t, { empty })
     assert.equal(await publish(), feed)
     assert.equal(assets.size, 2)
     assert.equal(find(fresh.name).digest, 'sha256:' + hash(fresh.zip))
     assert.equal(find(manifest).digest, 'sha256:' + hash(fresh.body))
     assert.deepEqual(
-      calls.filter((c) => c.method === 'PATCH').map((c) => c.name),
+      calls.filter((c) => c.method === 'PATCH' && c.name).map((c) => c.name),
       [fresh.name, manifest],
     )
+    assert.ok(
+      release.body.includes(
+        'github.com/juliy819/wuwa-gacha-tool-resources/releases/tag/' + env.TIDE_UPSTREAM_TAG,
+      ),
+    )
+    assert.ok(release.body.includes('https://ww.nanoka.cc/'))
+    assert.ok(release.body.includes(feed.replace(manifest, fresh.name)))
+    assert.ok(release.body.includes(hash(fresh.zip)) && release.body.includes(source))
     assert.equal(calls.filter((c) => c.method === 'POST').length, empty ? 2 : 3)
   }
 })
 
 test('renewal replaces both signatures and a content update retains previous distinct ZIPs', async (t) => {
   for (const old of [fixture(now - ttl), fixture(now - ttl, 'different')]) {
-    const { publish, fresh, assets, calls, find } = setup(t, { old })
+    const { publish, fresh, assets, calls, find, release } = setup(t, { old })
+    release.body = '旧版下载链接<!-- tide-materials:end -->\n\n保留维护者补充说明'
     const extra = find('other.txt').id
     await publish()
     assert.equal(assets.size, old.name === fresh.name ? 3 : 4)
     assert.equal(find('other.txt').id, extra)
     assert.equal(find(fresh.name).digest, 'sha256:' + hash(fresh.zip))
     assert.equal(find(manifest).digest, 'sha256:' + hash(fresh.body))
+    assert.ok(release.body.includes(fresh.name) && release.body.includes(hash(fresh.zip)))
+    assert.ok(!release.body.includes('旧版下载链接') && release.body.endsWith('保留维护者补充说明'))
     if (old.name !== fresh.name) assert.equal(find(old.name).digest, 'sha256:' + hash(old.zip))
     const writes = calls.filter((c) => c.method !== 'GET')
     assert.deepEqual(
@@ -193,6 +213,7 @@ test('wrong environment, plan, key, stale serial and malformed signed ZIP never 
     { GITHUB_REF: 'refs/heads/dev' },
     { GITHUB_EVENT_NAME: 'schedule' },
     { TIDE_EXPECTED_SOURCE: hash('new upstream') },
+    { TIDE_UPSTREAM_TAG: 'injected](https://invalid.example)' },
     { TIDE_EXPECTED_SERIAL: '1' },
     { PREVIOUS: '--published' },
     { GH_TOKEN: '' },

@@ -28,6 +28,7 @@ jobs:
       run: ${{ steps.probe.outputs.run }}
       audit: ${{ steps.probe.outputs.run == 'true' || (steps.probe.outputs.watch == 'true' && steps.marker.outputs.cache-hit != 'true') }}
       source: ${{ steps.probe.outputs.source }}
+      upstream_tag: ${{ steps.probe.outputs.upstream_tag }}
       serial: ${{ steps.probe.outputs.serial }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -200,6 +201,7 @@ jobs:
             /src/materialKey.json
             /src/materialProof.ts
             /tools/material-publish.mjs
+            /docs/materials/README.md
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
@@ -213,4 +215,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TIDE_EXPECTED_SOURCE: ${{ needs.check.outputs.source }}
           TIDE_EXPECTED_SERIAL: ${{ needs.check.outputs.serial }}
+          TIDE_UPSTREAM_TAG: ${{ needs.check.outputs.upstream_tag }}
         run: node tools/material-publish.mjs

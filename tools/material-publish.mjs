@@ -21,6 +21,47 @@ const manifest = 'tide-manifest.json'
 const path = '/repos/' + project + '/releases'
 const digest = (bytes) => 'sha256:' + createHash('sha256').update(bytes).digest('hex')
 const validID = (id) => Number.isSafeInteger(id) && id > 0
+const upstream = 'https://github.com/juliy819/wuwa-gacha-tool-resources'
+const marker = '<!-- tide-materials:end -->'
+
+// Keep the release and its offline download in sync, even after a signature renewal.
+// Read the attribution from the same tracked Markdown file visitors see on GitHub.
+function releaseNotes(files, sourceTag) {
+  ensure(/^resources-\d{4}\.\d{2}\.\d{2}-[a-f0-9]{8}$/.test(sourceTag), '上游快照标签不正确')
+  const guide = readFileSync(new URL('../docs/materials/README.md', import.meta.url), 'utf8').trim()
+  ensure(
+    guide.includes(upstream) &&
+      guide.includes('https://ww.nanoka.cc/') &&
+      guide.includes('素材来源声明'),
+    '素材来源声明缺失',
+  )
+  const [pack, receipt] = files
+  const seal = JSON.parse(JSON.parse(decoder.decode(receipt.bytes)).payload)
+  const date = (value) => new Date(value).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
+  return [
+    '**[下载当前签名 ZIP](' +
+      repo +
+      'download/' +
+      channel +
+      pack.name +
+      ')** · ' +
+      (pack.bytes.length / 1048576).toFixed(1) +
+      ' MiB · [签名清单](' +
+      feed +
+      ')',
+    '上游快照 [' + sourceTag + '](' + upstream + '/releases/tag/' + sourceTag + ')',
+    '签发于 ' + date(seal.serial) + '，可在 ' + date(seal.expires) + ' 前安装。',
+    '<details>\n<summary>核对 SHA-256</summary>\n\n' +
+      '- 潮迹签名 ZIP　`' +
+      digest(pack.bytes).slice(7) +
+      '`\n' +
+      '- 上游原始 ZIP　`' +
+      seal.source +
+      '`\n\n</details>',
+    guide,
+    marker,
+  ].join('\n\n')
+}
 
 function read(directory, name, limit) {
   const file = join(directory, name)
@@ -174,6 +215,7 @@ export async function publishMaterials({
     '发布计划不正确',
   )
   const files = await artifact(directory, key, source, serial)
+  const notes = releaseNotes(files, env.TIDE_UPSTREAM_TAG)
   const api = github(request, env.GH_TOKEN)
   const lookup = '/tags/' + tag
   let release = await api('GET', lookup, undefined, first)
@@ -183,8 +225,8 @@ export async function publishMaterials({
       target_commitish: env.GITHUB_SHA,
       prerelease: true,
       make_latest: 'false',
-      name: '潮迹 · 已签名素材',
-      body: '素材专用通道',
+      name: '潮迹 · 图鉴素材包（Windows / Android）',
+      body: notes,
     })
   const assets = validateRelease(release)
   if (first) ensure(assets.size === 0, '禁止覆盖已初始化的素材通道')
@@ -261,6 +303,20 @@ export async function publishMaterials({
   for (const file of files) {
     if (file.backup)
       await remove(file.old.id).catch(() => console.warn('旧素材备份未能清理，请人工核对'))
+  }
+  // Metadata failures must never roll back a signed serial already seen by clients.
+  if (release.body !== notes) {
+    const previousText = release.body || ''
+    const tail = previousText.includes(marker)
+      ? previousText.slice(previousText.indexOf(marker) + marker.length)
+      : previousText
+        ? '\n\n' + previousText
+        : ''
+    const body = notes + tail
+    if (body !== previousText) {
+      const updated = await api('PATCH', '/' + release.id, { body })
+      ensure(updated.id === release.id && updated.body === body, '素材已发布，请核对发布说明')
+    }
   }
   return feed
 }
