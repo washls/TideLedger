@@ -4,19 +4,18 @@
 
 ## 下载与升级
 
-| 平台 | 下载 v1.1.1 | 安装与升级 |
+| 平台 | 下载 v1.2.0 | 安装与升级 |
 | --- | --- | --- |
-| Windows x64 | [免安装 ZIP](https://github.com/washls/TideLedger/releases/download/v1.1.1/TideLedger-v1.1.1-Windows-x64.zip) | 完整解压到可写目录，双击 `潮迹.exe`。升级时先退出旧版，保留原目录中的 `data`。 |
-| Android 9 及以上 | [安装 APK](https://github.com/washls/TideLedger/releases/download/v1.1.1/TideLedger-v1.1.1-Android.apk) | 打开 APK，已有旧版时选择「更新」，请勿先卸载。 |
+| Windows x64 | [免安装 ZIP](https://github.com/washls/TideLedger/releases/download/v1.2.0/TideLedger-v1.2.0-Windows-x64.zip) | 完整解压到可写目录，双击 `潮迹.exe`。升级时先退出旧版，保留原目录中的 `data`。 |
+| Android 9 及以上 | [安装 APK](https://github.com/washls/TideLedger/releases/download/v1.2.0/TideLedger-v1.2.0-Android.apk) | 打开 APK，已有旧版时选择「更新」，请勿先卸载。 |
 
 **升级或换设备前，请在「数据管理」中逐个账号备份 JSON。** 电脑和手机各自保存记录，换设备后可导入备份。
 
-## 1.1.1 有哪些变化
+## 1.2.0 有哪些变化
 
-- **抽卡总结**　在「唤取总览」一页看清总抽数、平均出金、小保底胜率和五星收获。宽屏下六项数据并排显示，角色立绘靠右。
-- **近期版本总结**　按版本统计限定池抽数、折合星声和四星、五星收获。点头像可查看获取详情。
-- **抽卡分析**　修复反复切换卡池后图表堆叠的问题。样本不足时会显示还缺几段完整出金记录。
-- **图鉴与规划**　关闭获取详情后保留浏览位置。规划结果同时显示目标达成概率和保底还差多少星声。
+- **图鉴更新**　国服预下载开启后，潮迹会尽快发布已核实的角色、武器和投影。缺图时先显示文字，后续补齐。
+- **专武关联**　推荐武器、活动试用装备和卡池信息一致后可单独补上专武，相关统计随之更新，原始记录保持不变。
+- **从旧版升级**　1.1.1 及更早版本的素材通道停止更新。升级时请保留缓存，在「数据管理 → 素材管理」检查更新，或导入[潮迹签名的 V2 素材包](https://github.com/washls/TideLedger/releases/tag/tide-materials-v2)。原有同步开关继续生效。
 
 ## 第一次使用
 
