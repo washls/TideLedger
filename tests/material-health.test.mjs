@@ -4,13 +4,21 @@ import { generateKeyPairSync, sign } from 'node:crypto'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { checkMaterialHealth, readJSON } from '../tools/material-health.mjs'
+import { fingerprint, rules } from '../tools/material-source.ts'
 
 const hour = 3600000
 const now = Date.UTC(2026, 11, 24, 12)
 const workflow = 'https://api.github.com/repos/washls/TideLedger/actions/workflows/materials.yml'
 const runs = workflow + '/runs?branch=main&status=success&per_page=1'
 const feed =
-  'https://github.com/washls/TideLedger/releases/download/tide-materials-v1/tide-manifest.json'
+  'https://github.com/washls/TideLedger/releases/download/tide-materials-v2/tide-manifest.json'
+const sourcePlan = {
+  version: '4.0',
+  opensAt: Date.UTC(2026, 11, 20, 2),
+  url: 'https://www.taptap.cn/moment/881850168310235697',
+  data: 'a'.repeat(40),
+  rules,
+}
 const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' })
 const key = publicKey.export({ format: 'der', type: 'spki' }).toString('base64')
 const success = {
@@ -19,15 +27,18 @@ const success = {
   conclusion: 'success',
   updated_at: new Date(now - 26 * hour).toISOString(),
 }
-function proof(remaining = 8 * 24 * hour) {
+function proof(remaining = 8 * 24 * hour, changes = {}) {
   const expires = now + remaining
   const payload = JSON.stringify({
-    scope: 'TideLedger/materials/v1',
+    scope: 'TideLedger/materials/v2',
+    source: fingerprint(sourcePlan),
+    sourcePlan,
     serial: expires - 30 * 24 * hour,
     expires,
     catalog: 'a'.repeat(64),
     archive: 'b'.repeat(64),
     size: 65536,
+    ...changes,
   })
   const signature = sign('sha256', Buffer.from(payload), {
     key: privateKey,
@@ -136,28 +147,44 @@ test('rejects unrelated hosts, invalid JSON and oversized manifest bodies', asyn
   }
 })
 
-test('resolves latest only within the original repository and file', async () => {
-  const base = 'https://github.com/juliy819/wuwa-gacha-tool-resources/releases/'
-  const url = base + 'latest/download/resource-manifest.json'
-  const tag = base + 'download/resources-2026.12.23-939499b1/resource-manifest.json'
-  const asset = 'https://release-assets.githubusercontent.com/test'
-  const request = fake({
-    [url]: Response.redirect(tag, 302),
-    [tag]: Response.redirect(asset, 302),
-    [asset]: { schema: 1 },
-  })
-  assert.deepEqual(await readJSON(request, url, true), { schema: 1 })
+test('the pinned V2 feed only follows trusted GitHub asset hosts, never latest or a different tag', async () => {
+  const asset = 'https://objects.githubusercontent.com/test'
+  const request = fake({ [feed]: Response.redirect(asset), [asset]: { schema: 2 } })
+  assert.deepEqual(await readJSON(request, feed, true), { schema: 2 })
+  const latest = feed.replace('download/tide-materials-v2', 'latest/download')
   for (const other of [
-    tag.replace('juliy819', 'another-owner'),
-    tag.replace('resource-manifest.json', 'other.json'),
-    tag + '?q=test',
-    tag.replace('https:', 'http:'),
+    latest,
+    feed.replace('v2', 'v1'),
+    asset.replace('https:', 'http:'),
+    asset.replace('.com/', '.com:444/'),
+    asset.replace('https://', 'https://someone@'),
   ]) {
     await assert.rejects(
-      readJSON(fake({ [url]: Response.redirect(other, 302) }), url, true),
+      readJSON(fake({ [feed]: Response.redirect(other, 302) }), feed, true),
       /重定向/,
     )
   }
+  await assert.rejects(
+    readJSON(fake({ [latest]: Response.redirect(feed) }), latest, true),
+    /重定向/,
+  )
+})
+
+test('V2 health rejects stale or missing provenance and distinguishes pending data from failed updates', async () => {
+  for (const change of [
+    { scope: 'TideLedger/materials/v1' },
+    { sourcePlan: undefined },
+    { source: 'c'.repeat(64) },
+    { pending: -1 },
+  ]) {
+    const checks = await checkMaterialHealth(fake({ [feed]: proof(undefined, change) }), { key })
+    assert.equal(checks[2].ok, false)
+  }
+  const checks = await checkMaterialHealth(fake({ [feed]: proof(undefined, { pending: 3 }) }), {
+    key,
+  })
+  assert.equal(checks[2].ok, true)
+  assert.match(checks[2].message, /国服 4\.0.*待补全 3 项/)
 })
 
 test('check-only CLI checks both public API endpoints and never contacts the release channel', () => {

@@ -10,6 +10,7 @@
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
     "types": ["node", "react", "react-dom"],
+    "allowImportingTsExtensions": true,
     "noEmit": true
   },
   "include": ["src", "tests","tools/material-pipeline.ts"]

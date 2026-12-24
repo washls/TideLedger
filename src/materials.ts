@@ -1,6 +1,7 @@
 import builtin from '../assets/catalog.json'
 import base from './materialBase.json'
 import type { Catalog, Item } from './model'
+import { scope, verifyCachedProof } from './materialProof'
 import {
   crc32,
   decoder,
@@ -42,7 +43,12 @@ type Parsed = {
   paths: string[]
   hashes: Record<string, string>
 }
-export type Library = Snapshot & { version: string; catalog: Catalog; urls: Map<string, string> }
+export type Library = Snapshot & {
+  version: string
+  catalog: Catalog
+  urls: Map<string, string>
+  legacy?: boolean
+}
 export const baseline: Library = {
   ...base,
   text: '',
@@ -66,7 +72,7 @@ export function fromBase64(s: string) {
 function object(o: unknown): o is Record<string, any> {
   return !!o && typeof o === 'object' && !Array.isArray(o)
 }
-export function parseCatalog(text: string): Parsed {
+export function parseCatalog(text: string, legacy = false): Parsed {
   ensure(text.length <= MiB)
   const m = JSON.parse(text)
   ensure(
@@ -94,6 +100,10 @@ export function parseCatalog(text: string): Parsed {
       kind: r.resource_type === 'role' ? '角色' : '武器',
       star: r.quality_level,
     }
+    if (!legacy && r.weapon_type !== undefined) {
+      ensure([1, 2, 3, 4, 5].includes(r.weapon_type), '素材武器类型无效')
+      item.weaponType = r.weapon_type
+    }
     if (r.signature_weapon_id != null) {
       item.sig = String(r.signature_weapon_id)
       ensure(item.kind === '角色' && item.star === 5 && idPattern.test(item.sig))
@@ -105,6 +115,7 @@ export function parseCatalog(text: string): Parsed {
     if (r.sig) {
       const w = catalog[r.sig]
       ensure(w?.kind === '武器' && w.star === 5 && !used.has(w.id))
+      ensure(!r.weaponType || !w.weaponType || r.weaponType === w.weaponType, '素材专武类型不匹配')
       used.add(w.id)
     }
   // The upstream digest is ordered by directory and numeric resource ID.
@@ -182,7 +193,7 @@ export class MaterialStore {
     const m = await verifyProof(proof, this.key)
     checkFloor(m, this.head)
     if (this.paused && m.catalog === this.head?.catalog && !manual && !repair) return false
-    if (!repair && !this.damaged && m.catalog === this.active.hash) {
+    if (!repair && !this.damaged && !this.active.legacy && m.catalog === this.active.hash) {
       // Re-check cached files even when a running app still has the decoded image.
       let intact = true
       for (const [path, info] of Object.entries(this.active.images))
@@ -200,7 +211,13 @@ export class MaterialStore {
         return false
       }
     }
-    if (!repair && !this.damaged && m.delta && m.delta.from === this.active.hash) {
+    if (
+      !repair &&
+      !this.damaged &&
+      !this.active.legacy &&
+      m.delta &&
+      m.delta.from === this.active.hash
+    ) {
       try {
         const d = m.delta,
           bytes = await this.remote(channel + 'tide-delta-' + d.hash + '.zip', 0, d.size)
@@ -240,7 +257,15 @@ export class MaterialStore {
     ensure(seal.catalog === digest)
     const meta = parseCatalog(text)
     this.validate(meta)
-    checkChanges(this.active.catalog, visible(meta), false)
+    const catalog = visible(meta)
+    checkChanges(this.active.catalog, catalog, false)
+    for (const item of Object.values(this.active.catalog)) {
+      const next = catalog[item.id]
+      ensure(
+        (!item.icon || next.icon) && (!item.portrait || next.portrait),
+        '素材缺少已有图片，已保留原素材库',
+      )
+    }
     const allowed = new Set(meta.paths)
     for (const path of pack.entries.keys()) ensure(path === 'catalog.json' || allowed.has(path))
     const images: Images = {},
@@ -302,23 +327,26 @@ export class MaterialStore {
       pos += bytes.length
     }
     ensure(pos === size && (await sha(joined)) === meta.assets, '素材组合校验失败，已保留原素材库')
-    if (!writes.size && digest === this.active.hash && !this.damaged) {
+    const unchanged = digest === this.active.hash && !this.active.legacy
+    if (!writes.size && unchanged && !this.damaged) {
       if (seal.serial !== this.head?.serial || this.paused)
         await this.persist(this.active, this.previous, proof)
       return false
     }
     // Content-addressed images first. Only an atomic index switch makes them visible.
     const snap: Snapshot = { proof, text, images, hash: digest, at: new Date().toISOString() }
-    const next = { ...snap, catalog: visible(meta), version: meta.version, urls }
+    const next = { ...snap, catalog, version: meta.version, urls }
     for (const [key, b64] of writes) await this.io('write', key, b64)
     for (const [key] of writes) ensure((await sha(fromBase64(await this.io('read', key)))) === key)
-    const prior = digest === this.active.hash ? this.previous : this.saved(this.active)
+    const prior = unchanged ? this.previous : this.saved(this.active)
     await this.persist(next, prior, proof)
     return true
   }
   private previous: Snapshot | null | undefined
   private head?: Seal
   private receipt?: Proof
+  // A v1 receipt is only for authenticating local history. It never gates a v2 installation.
+  private legacyHead?: Proof
   private paused = false
   get canRollback() {
     return this.previous !== undefined
@@ -326,32 +354,38 @@ export class MaterialStore {
   get held() {
     return this.paused
   }
-  private validate(meta: Parsed) {
+  private validate(meta: Parsed, legacy = false) {
     ensure(object(meta.hashes) && Object.keys(meta.hashes).length === meta.paths.length)
     for (const p of meta.paths) ensure(digestPattern.test(meta.hashes[p]))
-    checkChanges(baseline.catalog, meta.catalog, false)
+    checkChanges(baseline.catalog, meta.catalog, false, legacy)
   }
   private saved(library: Library): Snapshot | null {
     if (!library.proof) return null
     const { text, hash, images, at, proof } = library
     return { text, hash, images, at, proof }
   }
-  private async restore(snap: Snapshot | null): Promise<Library> {
+  private async restore(snap: Snapshot | null, activeSchema?: 2 | 3): Promise<Library> {
     if (snap === null) return baseline
     ensure(
       snap.proof &&
-        this.head &&
         typeof snap.text === 'string' &&
         object(snap.images) &&
         Number.isFinite(Date.parse(snap.at)),
     )
     // The expiry gates installation. A previously verified version remains available offline.
-    const proof = await verifyProof(snap.proof, this.key, false)
-    checkFloor(this.head, proof)
+    const proof = await verifyCachedProof(snap.proof, this.key)
+    const legacy = proof.scope !== scope
+    // A corrupt v1 backup must not invalidate an otherwise sound v2 installation.
+    const head =
+      legacy && this.legacyHead ? await verifyCachedProof(this.legacyHead, this.key) : this.head
+    ensure(head)
+    checkFloor(head, proof)
     ensure(proof.catalog === snap.hash && (await sha(encoder.encode(snap.text))) === snap.hash)
-    const meta = parseCatalog(snap.text),
+    if (activeSchema && !this.paused)
+      ensure(legacy === (activeSchema === 2) && snap.hash === head.catalog)
+    const meta = parseCatalog(snap.text, legacy),
       urls = new Map<string, string>()
-    this.validate(meta)
+    this.validate(meta, legacy)
     ensure(Object.keys(snap.images).length === meta.paths.length)
     let total = 0,
       bad = false
@@ -378,6 +412,7 @@ export class MaterialStore {
       images: snap.images,
       at: snap.at,
       proof: snap.proof,
+      legacy,
       version: meta.version,
       catalog: visible(meta),
       urls,
@@ -388,15 +423,15 @@ export class MaterialStore {
       const raw = await this.io('read', 'index')
       if (!raw) return
       const state = JSON.parse(raw)
-      ensure(state.schema === 2)
-      if (state.head) {
+      ensure(state.schema === 2 || state.schema === 3)
+      if (state.schema === 3 && state.head) {
         this.head = await verifyProof(state.head, this.key, false)
         this.receipt = state.head
       }
+      this.legacyHead = state.schema === 2 ? state.head : state.legacyHead
       this.paused = state.paused === true
       if (state.previous === null || object(state.previous)) this.previous = state.previous
-      this.active = await this.restore(state.active)
-      if (!this.paused && this.active.proof) ensure(this.active.hash === this.head?.catalog)
+      this.active = await this.restore(state.active, state.schema)
       this.recovery = {}
     } catch {
       this.damaged = true
@@ -418,10 +453,23 @@ export class MaterialStore {
     paused = false,
   ) {
     const head = receipt ? await verifyProof(receipt, this.key, !paused) : undefined
-    const state = { schema: 2, head: receipt, active: this.saved(next), previous, paused }
+    // A manifest renewal reuses the same backup. A second full v2 snapshot retires it.
+    const legacy =
+      next.legacy || (previous && (this.active.legacy || previous === this.previous))
+        ? this.legacyHead
+        : undefined
+    const state = {
+      schema: 3,
+      head: receipt,
+      legacyHead: legacy,
+      active: this.saved(next),
+      previous,
+      paused,
+    }
     await this.io('write', 'index', JSON.stringify(state))
     this.head = head
     this.receipt = receipt
+    this.legacyHead = legacy
     this.active = next
     this.previous = previous
     this.paused = paused
@@ -435,14 +483,15 @@ export class MaterialStore {
     await this.io('prune', '', keep.join(',')).catch(() => {})
   }
   async rollback() {
-    ensure(this.previous !== undefined && this.receipt, '素材没有可回退的版本')
+    ensure(this.previous !== undefined && (this.receipt || this.legacyHead), '素材没有可回退的版本')
     const restored = await this.restore(this.previous)
     await this.persist(restored, undefined, this.receipt, true)
   }
   async clear() {
     // The signed high-water mark survives an ordinary cache clear.
-    await this.io('write', 'index', JSON.stringify({ schema: 2, head: this.receipt, active: null }))
+    await this.io('write', 'index', JSON.stringify({ schema: 3, head: this.receipt, active: null }))
     this.active = baseline
+    this.legacyHead = undefined
     this.previous = undefined
     this.paused = false
     this.recovery = {}

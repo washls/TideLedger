@@ -1,4 +1,4 @@
-name: Check TideLedger material channel health
+name: Check TideLedger V2 material channel health
 on:
   schedule:
     - cron: '23 6 * * *'
@@ -20,13 +20,14 @@ jobs:
             /src/materialProof.ts
             /src/materialKey.json
             /tools/material-health.mjs
+            /tools/material-source.ts
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
           package-manager-cache: false
       - name: Check workflow activity and signature expiration
         env:
-          LIVE: ${{ vars.TIDE_MATERIAL_PUBLISH == 'enabled' }}
+          LIVE: ${{ vars.TIDE_MATERIAL_V2_PUBLISH == 'enabled' }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail

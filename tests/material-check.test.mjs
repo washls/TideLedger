@@ -2,33 +2,39 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { probe } from '../tools/material-check.mjs'
-import { feed, maxPack, ttl } from '../src/materialProof.ts'
-import { origin, sourceURL } from '../tools/material-source.ts'
+import { feed, ttl } from '../src/materialProof.ts'
+import { fingerprint, validatePlan, bounded, rawURL, pinnedFile } from '../tools/material-source.ts'
 import { githubRequest } from '../tools/material-health.mjs'
 
 const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' })
 const key = publicKey.export({ format: 'der', type: 'spki' }).toString('base64')
 const now = Date.UTC(2026, 11, 24)
 const week = 7 * 86400000
-const latest = {
-  schema: 1,
-  archive_url: origin + 'download/resources-2026.12.23-939499b1/resource-pack.zip',
-  archive_sha256: 'd'.repeat(64),
-  catalog_sha256: '939499b1' + 'b'.repeat(56),
-  archive_size: 3111,
+const sourceURL = 'https://api.github.com/repos/Arikatsu/WutheringWaves_Data/git/ref/heads/4.0'
+const plan = {
+  version: '4.0',
+  url: 'https://www.taptap.cn/moment/881850168310235697',
+  opensAt: now - 1000,
+  data: 'a'.repeat(40),
+  webp: 'b'.repeat(40),
+  png: 'c'.repeat(40),
+  rules: 1,
 }
-const release = 'https://api.github.com/repos/washls/TideLedger/releases/tags/tide-materials-v1'
+const notice = async () => plan
+const release = 'https://api.github.com/repos/washls/TideLedger/releases/tags/tide-materials-v2'
 const zip = feed.replace('tide-manifest.json', 'tide-' + 'e'.repeat(64) + '.zip')
-const seal = (remaining = week + 1, source = latest.archive_sha256) => {
+function seal(remaining = week + 1, extra = {}) {
   const expires = now + remaining
   const payload = JSON.stringify({
-    scope: 'TideLedger/materials/v1',
-    source: source || undefined,
+    scope: 'TideLedger/materials/v2',
+    sourcePlan: plan,
+    source: fingerprint(plan),
     catalog: 'b'.repeat(64),
     archive: 'e'.repeat(64),
     size: 2000,
     expires,
     serial: expires - ttl,
+    ...extra,
   })
   return {
     payload,
@@ -39,98 +45,115 @@ const seal = (remaining = week + 1, source = latest.archive_sha256) => {
   }
 }
 function client(extra = {}) {
-  const responses = { [sourceURL]: latest, ...extra }
   return async (url, options) => {
-    assert.ok(Object.hasOwn(responses, url), 'Unexpected HTTP request ' + url)
+    assert.equal(options.credentials, 'omit')
     if (url === zip || url.startsWith('https://release-assets.'))
       assert.equal(options.method, 'HEAD')
-    assert.equal(options.redirect, 'manual')
-    const value = responses[url]
-    return value instanceof Response ? value : Response.json(value)
+    if (Object.hasOwn(extra, url)) {
+      const value = extra[url]
+      return value instanceof Response ? value : Response.json(value)
+    }
+    if (url === zip) return new Response(null, { headers: { 'Content-Length': '2500' } })
+    assert.equal(options.redirect, 'error')
+    const branch = url.split('/').at(-1)
+    const id = url.includes('/alt3ri/') ? 'webp' : url.includes('/TomyJan/') ? 'png' : 'data'
+    assert.equal(branch, id === 'webp' ? 'main' : '4.0')
+    return Response.json({ ref: 'refs/heads/' + branch, object: { type: 'commit', sha: plan[id] } })
   }
 }
 test.beforeEach((t) => t.mock.timers.enable({ apis: ['Date'], now }))
-test('watch needs only the public upstream manifest and never schedules publishing', async () => {
-  const plan = await probe('watch', client())
-  assert.deepEqual(plan, {
-    reason: 'watch',
-    run: false,
-    tag: 'resources-2026.12.23-939499b1',
-    hash: latest.archive_sha256,
-  })
-})
-test('rejects mismatched tag, URL, schema, size and digest before contacting the channel', async () => {
-  for (const bad of [
-    { archive_url: latest.archive_url.replace('juliy819', 'someone') },
-    { catalog_sha256: '1'.repeat(64) },
-    { schema: 2 },
-    { archive_size: maxPack + 1 },
-    { archive_sha256: ['e'.repeat(64)] },
-    { archive_sha256: 'f'.repeat(64) + '\nrun=true' },
+test('watch pins exact release refs and never signs, early and non-official plans fail closed', async () => {
+  const result = await probe('watch', client(), key, notice)
+  assert.deepEqual(result.plan, plan)
+  assert.equal(result.run, false)
+  for (const patch of [
+    { opensAt: now + 1 },
+    { url: 'https://example.com/' },
+    { data: 'main' },
+    { version: '4.0-beta' },
+    { rules: 0 },
+    { data: 'f'.repeat(40) + '\nrun=true' },
   ])
-    await assert.rejects(
-      probe('watch', client({ [sourceURL]: { ...latest, ...bad } })),
-      /Invalid upstream/,
-    )
+    assert.throws(() => validatePlan({ ...plan, ...patch }))
+  await assert.rejects(probe('watch', client(), key, async () => ({ ...plan, opensAt: now + 1 })))
+  await assert.rejects(
+    probe('watch', client({ [sourceURL]: new Response(null, { status: 429 }) }), key, notice),
+  )
+  await assert.rejects(
+    bounded(async () => new Response('long'), 'https://raw.githubusercontent.com/a', 3),
+  )
+  await assert.rejects(
+    bounded(async () => Response.redirect('https://example.com/'), 'https://api.github.com/x', 50),
+  )
+  assert.throws(() => rawURL(plan, 'webp', 'dir/../icon.webp'))
+  assert.match(rawURL(plan, 'data', 'BinData/role/roleinfo.json'), new RegExp(plan.data))
 })
-test('bootstrap requires a missing release or empty prerelease, never a server error', async () => {
-  for (const value of [
+test('bootstrap refuses a populated or unreachable channel', async () => {
+  for (const x of [
     new Response(null, { status: 404 }),
     { prerelease: true, draft: false, assets: [] },
   ])
-    assert.equal((await probe('bootstrap', client({ [release]: value }))).run, true)
-  for (const value of [
+    assert.equal((await probe('bootstrap', client({ [release]: x }), key, notice)).run, true)
+  for (const x of [
     new Response(null, { status: 503 }),
     { prerelease: false, assets: [] },
     { prerelease: true, assets: [{}] },
   ])
-    await assert.rejects(probe('bootstrap', client({ [release]: value })))
+    await assert.rejects(probe('bootstrap', client({ [release]: x }), key, notice))
 })
-test('unchanged and over seven days left only checks archive headers', async () => {
-  const asset = 'https://release-assets.githubusercontent.com/bundle'
-  const plan = await probe(
+test('missing calendar only permits the already signed version, pending and changed commits retry', async () => {
+  const down = async () => {
+    throw Error('Timeout')
+  }
+  const published = (p = {}, discover = notice) =>
+    probe('published', client({ [feed]: seal(week + 1, p) }), key, discover)
+  assert.equal((await published({}, down)).reason, 'unchanged')
+  assert.equal((await published({ pending: 1 })).reason, 'retry')
+  const old = { ...plan, webp: 'd'.repeat(40) }
+  assert.equal((await published({ sourcePlan: old, source: fingerprint(old) })).reason, 'changed')
+  await assert.rejects(published({ source: 'e'.repeat(64) }))
+  const asset = 'https://release-assets.githubusercontent.com/file'
+  const result = await probe(
     'published',
     client({
       [feed]: seal(),
-      [zip]: Response.redirect(asset, 302),
-      [asset]: new Response(null, { headers: { 'Content-Length': '2600' } }),
+      [zip]: Response.redirect(asset),
+      [asset]: new Response(null, { headers: { 'content-length': '2400' } }),
     }),
     key,
+    notice,
   )
-  assert.equal(plan.run, false)
-  assert.equal(plan.reason, 'unchanged')
+  assert.equal(result.run, false)
 })
-test('a missing, truncated or misdirected ZIP cannot silently pass', async () => {
-  for (const bad of [
+test('missing, truncated or misdirected ZIP cannot silently pass', async () => {
+  for (const x of [
     new Response(null, { status: 404 }),
-    new Response(null, { headers: { 'Content-Length': '1500' } }),
-    Response.redirect('https://example.com/zip', 302),
+    new Response(null, { headers: { 'content-length': '1900' } }),
+    Response.redirect('https://example.com/zip'),
   ])
-    await assert.rejects(probe('published', client({ [feed]: seal(), [zip]: bad }), key), /附件/)
+    await assert.rejects(
+      probe('published', client({ [feed]: seal(), [zip]: x }), key, notice),
+      /附件/,
+    )
 })
-test('changed upstream and signed legacy receipts force one full review', async () => {
-  for (const src of ['a'.repeat(64), null]) {
-    const plan = await probe('published', client({ [feed]: seal(week + 1, src) }), key)
-    assert.equal(plan.reason, 'changed')
-    assert.equal(plan.run, true)
-  }
-})
-test('renewal includes exactly seven days and expired but genuine receipts', async () => {
+test('renewals need no announcement or table downloads, including exact week and expired receipt', async () => {
   for (const remaining of [week, week - 1, 0, -3600000]) {
-    const plan = await probe('published', client({ [feed]: seal(remaining) }), key)
-    assert.equal(plan.reason, 'renew')
-    assert.equal(plan.run, true)
+    const result = await probe('published', client({ [feed]: seal(remaining) }), key, async () =>
+      assert.fail('no upstream'),
+    )
+    assert.equal(result.reason, 'renew')
+    assert.equal(result.run, true)
   }
 })
-test('rejects tampered, future and missing receipts without automatic bootstrap', async () => {
+test('tampered, future, V1 and missing receipts cannot initialize V2', async () => {
   const bad = { ...seal(), payload: seal(week - 1000).payload }
   for (const item of [
     new Response(null, { status: 404 }),
     bad,
     seal(ttl + 301000),
-    seal(week, 'invalid'),
+    seal(week, { scope: 'TideLedger/materials/v1' }),
   ])
-    await assert.rejects(probe('published', client({ [feed]: item }), key))
+    await assert.rejects(probe('published', client({ [feed]: item }), key, notice))
   await assert.rejects(probe('published', client({ [feed]: seal() })), /不可信/)
 })
 test('a runner API token is confined to the project metadata API', async (t) => {
@@ -156,4 +179,33 @@ test('a runner API token is confined to the project metadata API', async (t) => 
       if (v == null) delete process.env[k]
       else process.env[k] = v
   }
+})
+
+test('a transport failure uses the same repository, exact commit and file through the contents API', async () => {
+  const file = 'BinData/role/roleinfo.json',
+    calls = []
+  const data = await pinnedFile(
+    async (url, opts) => {
+      calls.push(url)
+      assert.equal(opts.redirect, 'error')
+      if (calls.length === 1) throw new TypeError('connection reset')
+      assert.equal(opts.headers.Accept, 'application/vnd.github.raw+json')
+      return new Response('[]')
+    },
+    plan,
+    'data',
+    file,
+    10,
+  )
+  assert.equal(data.toString(), '[]')
+  assert.deepEqual(calls, [
+    rawURL(plan, 'data', file),
+    'https://api.github.com/repos/Arikatsu/WutheringWaves_Data/contents/' +
+      file +
+      '?ref=' +
+      plan.data,
+  ])
+  await assert.rejects(
+    pinnedFile(async () => new Response('too many bytes'), plan, 'data', file, 2),
+  )
 })

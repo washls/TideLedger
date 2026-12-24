@@ -1,7 +1,7 @@
 name: Review and sign TideLedger materials
 on:
   schedule:
-    - cron: '47 * * * *'
+    - cron: '*/5 * * * *'
   workflow_dispatch:
     inputs:
       first_release:
@@ -15,20 +15,21 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: trusted-materials
+  group: trusted-materials-v2
   cancel-in-progress: false
 env:
   PREVIOUS: ${{ github.event_name == 'workflow_dispatch' && inputs.first_release && '--bootstrap' || '--published' }}
 jobs:
   check:
-    if: github.repository == 'washls/TideLedger' && github.ref == 'refs/heads/main' && vars.TIDE_MATERIAL_REVIEW == 'enabled'
+    if: github.repository == 'washls/TideLedger' && github.ref == 'refs/heads/main' && vars.TIDE_MATERIAL_V2_REVIEW != 'disabled' && !inputs.verify_signer
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       run: ${{ steps.probe.outputs.run }}
-      audit: ${{ steps.probe.outputs.run == 'true' || (steps.probe.outputs.watch == 'true' && steps.marker.outputs.cache-hit != 'true') }}
+      audit: ${{ (steps.probe.outputs.run == 'true' || steps.probe.outputs.watch == 'true') && steps.marker.outputs.cache-hit != 'true' }}
       source: ${{ steps.probe.outputs.source }}
-      upstream_tag: ${{ steps.probe.outputs.upstream_tag }}
+      plan: ${{ steps.probe.outputs.plan }}
+      reason: ${{ steps.probe.outputs.reason }}
       serial: ${{ steps.probe.outputs.serial }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -41,15 +42,28 @@ jobs:
             /tools/material-check.mjs
             /tools/material-health.mjs
             /tools/material-source.ts
+            /tools/material-calendar.ts
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
           package-manager-cache: false
+      # Outside the opening window, one successful check covers this UTC hour.
+      # A missing marker or a manual run always performs the check.
+      - id: clock
+        run: echo "hour=$(date -u +%Y%m%d%H)" >> "$GITHUB_OUTPUT"
+      - id: quiet
+        if: github.event_name == 'schedule'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: _work/hour-v2
+          key: material-hour-v2-${{ github.sha }}-${{ steps.clock.outputs.hour }}
+          lookup-only: true
       - id: probe
+        if: steps.quiet.outputs.cache-hit != 'true'
         name: Compare upstream digest and signed expiry
         env:
           GH_TOKEN: ${{ github.token }}
-          LIVE: ${{ vars.TIDE_MATERIAL_SIGN == 'enabled' && vars.TIDE_MATERIAL_PUBLISH == 'enabled' }}
+          LIVE: ${{ vars.TIDE_MATERIAL_V2_REVIEW == 'enabled' && vars.TIDE_MATERIAL_V2_SIGN == 'enabled' && vars.TIDE_MATERIAL_V2_PUBLISH == 'enabled' }}
         run: |
           set -euo pipefail
           mode="${PREVIOUS#--}"
@@ -62,19 +76,22 @@ jobs:
             mode=watch
           fi
           node tools/material-check.mjs --mode "$mode"
-      # Before distribution is authorized, remember only which upstream digest was reviewed.
-      # This cache is never trusted for a release decision and stores no game content.
+      - if: steps.probe.outputs.near == 'false' && github.event_name == 'schedule'
+        run: mkdir -p _work && touch _work/hour-v2
+      - if: steps.probe.outputs.near == 'false' && github.event_name == 'schedule'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: _work/hour-v2
+          key: material-hour-v2-${{ github.sha }}-${{ steps.clock.outputs.hour }}
       - id: marker
-        if: steps.probe.outputs.watch == 'true'
+        if: github.event_name == 'schedule' && (steps.probe.outputs.watch == 'true' || steps.probe.outputs.reason == 'changed' || steps.probe.outputs.reason == 'retry')
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: _work/observed.sha256
-          key: material-observed-v1-${{ steps.probe.outputs.source }}
+          key: material-observed-v2-${{ github.sha }}-${{ steps.probe.outputs.serial }}-${{ steps.probe.outputs.source }}
           lookup-only: true
-      - if: steps.marker.outputs.cache-hit == 'true'
-        run: echo 'Already reviewed in watch mode. No download, signing or distribution.' >> "$GITHUB_STEP_SUMMARY"
   verify-signer:
-    if: github.repository == 'washls/TideLedger' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.verify_signer && !inputs.first_release && vars.TIDE_MATERIAL_SIGN == 'enabled'
+    if: github.repository == 'washls/TideLedger' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.verify_signer && !inputs.first_release && vars.TIDE_MATERIAL_V2_SIGN == 'enabled'
     environment: material-signing
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -107,7 +124,11 @@ jobs:
   review:
     needs: check
     if: needs.check.outputs.audit == 'true'
+    outputs:
+      changed: ${{ steps.audit.outputs.changed }}
     env:
+      TIDE_PLAN: ${{ needs.check.outputs.plan }}
+      TIDE_EXPECTED_SERIAL: ${{ needs.check.outputs.serial }}
       TIDE_EXPECTED_SOURCE: ${{ needs.check.outputs.source }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -126,33 +147,37 @@ jobs:
           sudo apt-get install --no-install-recommends -y clamav clamav-freshclam
           sudo systemctl stop clamav-freshclam || true
           sudo freshclam --stdout
-      - name: Scan and validate the pinned upstream archive
+      - id: audit
+        name: Scan pinned inputs and verify the complete candidate
         env:
           RELEASING: ${{ needs.check.outputs.run }}
+          REASON: ${{ needs.check.outputs.reason }}
         run: |
           mode="$PREVIOUS"
           if [[ "$RELEASING" != true ]]; then mode=--bootstrap; fi
-          npm run materials -- audit --live "$mode"
-      - if: needs.check.outputs.run != 'true'
+          action=--live
+          if [[ "$REASON" == renew ]]; then action=--renew; fi
+          npm run materials -- audit "$action" "$mode"
+      - if: (needs.check.outputs.run != 'true' || steps.audit.outputs.changed != 'true') && steps.audit.outputs.pending == '0'
         run: printf '%s\n' "$TIDE_EXPECTED_SOURCE" > _work/observed.sha256
-      - if: needs.check.outputs.run != 'true'
+      - if: (needs.check.outputs.run != 'true' || steps.audit.outputs.changed != 'true') && steps.audit.outputs.pending == '0'
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: _work/observed.sha256
-          key: material-observed-v1-${{ needs.check.outputs.source }}
+          key: material-observed-v2-${{ github.sha }}-${{ needs.check.outputs.serial }}-${{ needs.check.outputs.source }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: needs.check.outputs.run == 'true' && vars.TIDE_MATERIAL_PUBLISH == 'enabled'
+        if: needs.check.outputs.run == 'true' && steps.audit.outputs.changed == 'true' && vars.TIDE_MATERIAL_V2_PUBLISH == 'enabled'
         with:
           name: reviewed
           path: |
-            _work/material-review/reviewed.zip
-            _work/material-review/review.json
+            _work/material-review-v2/reviewed.zip
+            _work/material-review-v2/review.json
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
   sign:
     needs: [check, review]
-    if: needs.check.outputs.run == 'true' && vars.TIDE_MATERIAL_SIGN == 'enabled' && vars.TIDE_MATERIAL_PUBLISH == 'enabled'
+    if: needs.check.outputs.run == 'true' && needs.review.outputs.changed == 'true' && vars.TIDE_MATERIAL_V2_SIGN == 'enabled' && vars.TIDE_MATERIAL_V2_PUBLISH == 'enabled'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: material-signing
@@ -168,25 +193,26 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: reviewed
-          path: _work/material-review
+          path: _work/material-review-v2
       - name: Bundle the signer without credentials
         run: ./node_modules/.bin/esbuild tools/material-pipeline.ts --bundle --platform=node --target=node24 --external:sharp --outfile=_work/material-pipeline.cjs
       - name: Revalidate and sign on a separate runner
         env:
           TIDE_MATERIAL_PKCS8: ${{ secrets.TIDE_MATERIAL_PKCS8 }}
           TIDE_EXPECTED_SOURCE: ${{ needs.check.outputs.source }}
+          TIDE_EXPECTED_SERIAL: ${{ needs.check.outputs.serial }}
         run: node _work/material-pipeline.cjs sign "$PREVIOUS"
       - run: npm run materials -- verify
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: signed
-          path: _work/material-signed/
+          path: _work/material-signed-v2/
           if-no-files-found: error
           retention-days: 2
           compression-level: 0
   publish:
     needs: [check, sign]
-    if: vars.TIDE_MATERIAL_PUBLISH == 'enabled'
+    if: vars.TIDE_MATERIAL_V2_PUBLISH == 'enabled'
     environment: material-distribution
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -201,6 +227,7 @@ jobs:
             /src/materialKey.json
             /src/materialProof.ts
             /tools/material-publish.mjs
+            /tools/material-source.ts
             /docs/materials/README.md
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
@@ -215,5 +242,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TIDE_EXPECTED_SOURCE: ${{ needs.check.outputs.source }}
           TIDE_EXPECTED_SERIAL: ${{ needs.check.outputs.serial }}
-          TIDE_UPSTREAM_TAG: ${{ needs.check.outputs.upstream_tag }}
         run: node tools/material-publish.mjs

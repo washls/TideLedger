@@ -20,7 +20,7 @@ try {
     Write-Output 'Created a DPAPI-protected signing key. Only its public key was added to src.'
   } else {
     $text = [Console]::In.ReadToEnd()
-    if (!$text -or $text.Length -gt 8192 -or ($text | ConvertFrom-Json).scope -cne 'TideLedger/materials/v1') {throw 'Invalid signing request'}
+    if (!$text -or $text.Length -gt 8192 -or ($text | ConvertFrom-Json).scope -cne 'TideLedger/materials/v2') {throw 'Invalid signing request'}
     $raw = [Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes($keyPath),$null,$scope)
     $read=0
     $key.ImportPkcs8PrivateKey($raw,[ref]$read)

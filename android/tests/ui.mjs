@@ -941,25 +941,33 @@ try {
   assert.match(await evaluate("document.querySelector('.mat-status').textContent"),/签名/)
   assert.equal(await evaluate('test.assetCalls||0'),0)
   await snap('signed-refused')
-  const receipt='_work/material-signed/tide-manifest.json'
-  if(fs.existsSync(receipt)){
-    const seal=JSON.parse(JSON.parse(fs.readFileSync(receipt,'utf8')).payload)
-    assert.match(seal.archive,/^[0-9a-f]{64}$/)
+  await back()
+  await evaluate("localStorage.removeItem('mat.index')")
+  fixtureMode=true
+  await send('Page.reload')
+  await sleep(950)
+  await click('[aria-label="数据管理"]')
+  await button('素材管理')
+  const offlineDir=fs.mkdtempSync(path.join(work,'offline-'))
+  for(const legacy of [true,false]){
+    const file=path.join(offlineDir,legacy?'v1.zip':'v2.zip')
+    fs.writeFileSync(file,materialFixture('assets','4.1','1108',{legacy,pending:true}).pack)
     const {root}=await send('DOM.getDocument')
     const {nodeId}=await send('DOM.querySelector',{nodeId:root.nodeId,selector:'.material-panel input'})
-    await send('DOM.setFileInputFiles',{nodeId,files:[path.resolve('_work/material-signed/tide-'+seal.archive+'.zip')]})
+    await send('DOM.setFileInputFiles',{nodeId,files:[file]})
     await sleep(300)
     for(let i=0;i<200&&await evaluate("document.querySelector('.mat-actions button').disabled");i++)await sleep(150)
+    if(legacy){
+      assert.match(await evaluate("document.querySelector('.mat-status').textContent"),/签名/)
+      assert.equal(await evaluate("localStorage.getItem('mat.index')"),null)
+      continue
+    }
     assert.match(await evaluate("document.querySelector('.mat-title').textContent"),/签名已验证/,await evaluate("document.querySelector('.mat-status').textContent"))
     await snap('signed-approved')
     await button('回退到上一版素材')
     assert.match(await evaluate("document.querySelector('.mat-title').textContent"),/内置素材/)
   }
   await back()
-  await evaluate("localStorage.removeItem('mat.index')")
-  fixtureMode=true
-  await send('Page.reload')
-  await sleep(950)
   await click('main [aria-label="同步选项"]')
   assert.equal(await evaluate("document.querySelector('main .mat-switch input').checked"),false)
   await back()

@@ -6,37 +6,49 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { feed, ttl } from '../src/materialProof.ts'
 import { publishMaterials } from '../tools/material-publish.mjs'
+import { fingerprint, repositories, rules } from '../tools/material-source.ts'
 
 const project = 'washls/TideLedger'
 const path = '/repos/' + project + '/releases'
-const tag = 'tide-materials-v1'
+const tag = 'tide-materials-v2'
 const manifest = 'tide-manifest.json'
 const now = Date.UTC(2026, 11, 24)
 const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' })
 const key = publicKey.export({ type: 'spki', format: 'der' }).toString('base64')
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex')
-const source = hash('source')
+const sourcePlan = {
+  version: '4.0',
+  opensAt: Date.UTC(2026, 11, 20, 2),
+  url: 'https://www.taptap.cn/moment/881850168310235697',
+  data: 'a'.repeat(40),
+  webp: 'b'.repeat(40),
+  png: 'c'.repeat(40),
+  rules,
+}
+const source = hash(JSON.stringify(sourcePlan))
 test.beforeEach((t) => t.mock.timers.enable({ apis: ['Date'], now }))
 
-function fixture(serial = now, prefix = 'content') {
+function fixture(serial = now, prefix = 'content', changes = {}) {
   const content = Buffer.concat([Buffer.from(prefix), Buffer.alloc(22)])
   content.writeUInt32LE(0x06054b50, content.length - 22)
   const archive = hash(content)
   const payload = JSON.stringify({
-    scope: 'TideLedger/materials/v1',
+    scope: 'TideLedger/materials/v2',
     serial,
     expires: serial + ttl,
     source,
+    sourcePlan,
     catalog: hash('catalog'),
     archive,
     size: content.length,
+    ...changes,
   })
   const signature = sign('sha256', Buffer.from(payload), {
     key: privateKey,
     dsaEncoding: 'ieee-p1363',
   }).toString('base64')
   const body = Buffer.from(JSON.stringify({ payload, signature }))
-  const suffix = Buffer.from(body.length.toString(16).padStart(8, '0') + 'TIDE1')
+  const suffix = Buffer.from(body.length.toString(16).padStart(8, '0') + 'TIDE2')
   content.writeUInt16LE(body.length + suffix.length, content.length - 2)
   return {
     name: 'tide-' + archive + '.zip',
@@ -60,7 +72,6 @@ function setup(t, { old, empty = false, fresh = fixture(), intercept = () => {} 
     PREVIOUS: old ? '--published' : '--bootstrap',
     TIDE_EXPECTED_SOURCE: source,
     TIDE_EXPECTED_SERIAL: String(old?.serial ?? 0),
-    TIDE_UPSTREAM_TAG: 'resources-2026.12.23-939499b1',
   }
   const assets = new Map()
   let next = 20
@@ -162,7 +173,7 @@ function setup(t, { old, empty = false, fresh = fixture(), intercept = () => {} 
 
 test('bootstrap creates a dedicated prerelease or reuses an empty one, ZIP before manifest', async (t) => {
   for (const empty of [false, true]) {
-    const { publish, fresh, assets, calls, find, release, env } = setup(t, { empty })
+    const { publish, fresh, assets, calls, find, release } = setup(t, { empty })
     assert.equal(await publish(), feed)
     assert.equal(assets.size, 2)
     assert.equal(find(fresh.name).digest, 'sha256:' + hash(fresh.zip))
@@ -171,11 +182,14 @@ test('bootstrap creates a dedicated prerelease or reuses an empty one, ZIP befor
       calls.filter((c) => c.method === 'PATCH' && c.name).map((c) => c.name),
       [fresh.name, manifest],
     )
-    assert.ok(
-      release.body.includes(
-        'github.com/juliy819/wuwa-gacha-tool-resources/releases/tag/' + env.TIDE_UPSTREAM_TAG,
-      ),
-    )
+    for (const [kind, repository] of Object.entries(repositories))
+      assert.ok(
+        release.body.includes('https://github.com/' + repository + '/commit/' + sourcePlan[kind]),
+      )
+    assert.ok(release.body.includes(sourcePlan.url))
+    assert.ok(release.body.includes('国服 4.0'))
+    assert.ok(release.body.includes('2026-12-20 10:00（北京时间）'))
+    assert.ok(release.body.includes('历史图鉴'))
     assert.ok(release.body.includes('https://ww.nanoka.cc/'))
     assert.ok(release.body.includes(feed.replace(manifest, fresh.name)))
     assert.ok(release.body.includes(hash(fresh.zip)) && release.body.includes(source))
@@ -213,7 +227,6 @@ test('wrong environment, plan, key, stale serial and malformed signed ZIP never 
     { GITHUB_REF: 'refs/heads/dev' },
     { GITHUB_EVENT_NAME: 'schedule' },
     { TIDE_EXPECTED_SOURCE: hash('new upstream') },
-    { TIDE_UPSTREAM_TAG: 'injected](https://invalid.example)' },
     { TIDE_EXPECTED_SERIAL: '1' },
     { PREVIOUS: '--published' },
     { GH_TOKEN: '' },
@@ -239,12 +252,39 @@ test('wrong environment, plan, key, stale serial and malformed signed ZIP never 
   assert.equal(stale.calls.length, 0)
 })
 
+test('signed plans control release links and pending counts when a picture source is unavailable', async (t) => {
+  const plan = { ...sourcePlan, webp: undefined }
+  const fresh = fixture(now, 'subset', { sourcePlan: plan, source: fingerprint(plan), pending: 3 })
+  const { publish, env, release } = setup(t, { fresh })
+  env.TIDE_EXPECTED_SOURCE = fingerprint(plan)
+  await publish()
+  assert.ok(release.body.includes('3 项资料待补全'))
+  assert.ok(release.body.includes(repositories.png + '/commit/' + plan.png))
+  assert.ok(!release.body.includes(repositories.webp + '/commit/'))
+})
+
+test('a signed legacy, missing, tampered, injected or premature plan never reaches GitHub', async (t) => {
+  for (const changes of [
+    { scope: 'TideLedger/materials/v1' },
+    { sourcePlan: undefined },
+    { sourcePlan: { ...sourcePlan, png: 'd'.repeat(40) } },
+    { sourcePlan: { ...sourcePlan, url: sourcePlan.url + '](https://bad.example)' } },
+    { sourcePlan: { ...sourcePlan, opensAt: now + 1000 } },
+    { pending: -1 },
+  ]) {
+    const { publish, calls } = setup(t, { fresh: fixture(now, 'invalid', changes) })
+    await assert.rejects(publish())
+    assert.equal(calls.length, 0)
+  }
+})
+
 test('a changed channel, regular release, immutable release or rebootstrap cannot be overwritten', async (t) => {
   for (const change of [
     { draft: true },
     { prerelease: false },
     { immutable: true },
     { tag_name: 'v1.1.0' },
+    { tag_name: 'tide-materials-v1' },
   ]) {
     const { publish, calls, release } = setup(t, { empty: true })
     Object.assign(release, change)
@@ -260,6 +300,14 @@ test('a changed channel, regular release, immutable release or rebootstrap canno
     await assert.rejects(publish(), /审核|初始化/)
     assert.ok(calls.every((c) => c.method === 'GET'))
   }
+})
+
+test('resigning an earlier game version cannot replace a newer channel', async (t) => {
+  const plan = { ...sourcePlan, version: '4.1' }
+  const old = fixture(now - 100, 'newer version', { sourcePlan: plan, source: fingerprint(plan) })
+  const { publish, calls } = setup(t, { old })
+  await assert.rejects(publish(), /发布依据/)
+  assert.ok(calls.every((c) => c.method === 'GET'))
 })
 
 test('refresh and bootstrap roll back on upload or rename failure, including lost acknowledgments', async (t) => {

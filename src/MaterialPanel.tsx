@@ -148,8 +148,7 @@ export function MaterialPanel({ enabled }: { enabled: boolean }) {
           (enabled ? '同步记录时自动检查素材更新' : '当前只同步记录，可在这里手动更新素材')}
       </div>
       <small>
-        仅接受潮迹签名的素材 ZIP（最多 64
-        MB）。未签名、过期或较旧的包会被拒绝。素材检查不发送账号和记录。
+        仅接受潮迹签名的 V2 素材 ZIP（最多 64 MiB）。旧版或过期包无法导入。素材检查不发送账号和记录。
       </small>
     </div>
   )

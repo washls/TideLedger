@@ -122,13 +122,10 @@ export async function openPack(source: Reader) {
     const name = decoder.decode(central.subarray(pos + 46, pos + 46 + len))
     ensure(name.length === len)
     pos += 46 + len + u(30) + u(32)
-    const path = name.replace(/^resource-pack\//, '')
+    const path = name
     const ent = { path, name, flags, method, crc, packed, size, offset }
     all.push(ent)
-    if (
-      ['resource-pack/', 'icons/', 'portraits/'].includes(name) ||
-      ['icons/', 'portraits/'].includes(path)
-    ) {
+    if (['icons/', 'portraits/'].includes(path)) {
       ensure(size === 0)
       continue
     }

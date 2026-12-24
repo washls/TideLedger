@@ -5,10 +5,24 @@ import { manifestURL, repository, releaseFile, type IO } from './materials'
 import { digestPattern, imagePath, MiB, ensure } from './materialZip'
 
 export type Transport = (url: string, init: RequestInit) => Promise<Response>
+const download = repository + 'download/'
+export function materialRequest(url: URL) {
+  return (
+    url.protocol === 'https:' &&
+    !url.port &&
+    !url.username &&
+    !url.password &&
+    !url.hash &&
+    (url.href === manifestURL ||
+      (url.href.startsWith(download) && releaseFile.test(url.href.slice(download.length))) ||
+      url.hostname === 'release-assets.githubusercontent.com' ||
+      url.hostname === 'objects.githubusercontent.com')
+  )
+}
 async function get(key: string, range: string, request: Transport) {
   const manifest = key === 'manifest'
   ensure(manifest || releaseFile.test(key))
-  let url = new URL(manifest ? manifestURL : repository + 'download/' + key)
+  let url = new URL(manifest ? manifestURL : download + key)
   let max = 65536
   if (!manifest) {
     ensure(/^\d{1,8}-\d{1,8}$/.test(range))
@@ -18,13 +32,7 @@ async function get(key: string, range: string, request: Transport) {
   } else ensure(!range)
   const signal = AbortSignal.timeout(22000)
   for (let i = 0; i < 5; i++) {
-    ensure(url.protocol === 'https:' && !url.port && !url.username && !url.password)
-    ensure(
-      url.hostname === 'github.com'
-        ? url.href.startsWith(repository) && !url.search && !url.hash
-        : url.hostname === 'release-assets.githubusercontent.com' ||
-            url.hostname === 'objects.githubusercontent.com',
-    )
+    ensure(materialRequest(url))
     const response = await request(url.href, {
       method: 'GET',
       credentials: 'omit',

@@ -57,7 +57,11 @@ export function setupMaterials(io: IO) {
       failed: service.damaged,
       rollback: service.canRollback,
       held: service.held,
-      message: service.damaged ? '旧缓存未签名或已损坏，已回到可信版本。' : '',
+      message: service.damaged
+        ? '旧缓存未签名或已损坏，已回到可信版本。'
+        : service.active.legacy
+          ? '正在使用已验证的旧版素材，可检查更新或导入新版签名包。'
+          : '',
     }),
   )
 }

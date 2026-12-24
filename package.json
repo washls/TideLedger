@@ -15,6 +15,8 @@
     "build": "node tools/build.mjs",
     "start": "npm run build && electron app",
     "test": "node tools/test.mjs",
+    "test:materials": "node --test --test-concurrency=1 tests/material-*.test.mjs",
+    "test:materials:web": "node tests/material-web.mjs",
     "test:materials:live": "node tools/material-live.mjs",
     "materials": "node tools/material-pipeline.mjs",
     "check": "tsc --noEmit",

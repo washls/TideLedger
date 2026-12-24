@@ -2,6 +2,7 @@
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { feed, verifyProof } from '../src/materialProof.ts'
+import { fingerprint } from './material-source.ts'
 
 const workflow = 'https://api.github.com/repos/washls/TideLedger/actions/workflows/materials.yml'
 const hour = 3600000
@@ -21,16 +22,6 @@ export function githubRequest(url, options) {
     })
   }
   return fetch(url, options)
-}
-
-// GitHub resolves latest/download to a tagged asset before redirecting to its CDN.
-function resolvesLatest(url, next) {
-  const latest =
-    /^(https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/releases\/)latest\/download\/([\w.-]+)$/.exec(url)
-  const tag = next.pathname.split('/').at(-2)
-  return (
-    latest && /^[\w.-]+$/.test(tag) && next.href === latest[1] + 'download/' + tag + '/' + latest[2]
-  )
 }
 
 export async function readJSON(request, url, manifest = false) {
@@ -54,10 +45,9 @@ export async function readJSON(request, url, manifest = false) {
         next.username ||
         next.password ||
         next.port ||
-        (!['release-assets.githubusercontent.com', 'objects.githubusercontent.com'].includes(
+        !['release-assets.githubusercontent.com', 'objects.githubusercontent.com'].includes(
           next.hostname,
-        ) &&
-          !resolvesLatest(url, next))
+        )
       )
         throw Error('不允许的清单重定向')
       url = next.href
@@ -108,11 +98,24 @@ export async function checkMaterialHealth(request = fetch, { key, checkOnly = fa
   }
   if (!checkOnly) {
     checks.manifest = async () => {
-      const { expires } = await verifyProof(await readJSON(request, feed, true), key)
+      const { expires, sourcePlan, source, pending } = await verifyProof(
+        await readJSON(request, feed, true),
+        key,
+      )
+      if (!sourcePlan || fingerprint(sourcePlan) !== source)
+        throw Error('素材来源记录与签名摘要不一致')
+      if (pending !== undefined && (!Number.isSafeInteger(pending) || pending < 0))
+        throw Error('待补全项目数量无效')
       const expiry = new Date(expires).toISOString()
       if (expires - Date.now() <= 7 * 24 * hour)
         throw Error('签名将在 7 天内到期，请检查续签 · ' + expiry)
-      return '签名有效，到期时间 · ' + expiry
+      return (
+        '国服 ' +
+        sourcePlan.version +
+        ' · 签名有效，到期时间 · ' +
+        expiry +
+        (pending ? ' · 待补全 ' + pending + ' 项' : '')
+      )
     }
   }
   return Promise.all(

@@ -9,7 +9,8 @@ import { mergeDraws, type Archive } from '../src/model'
 import { distribution } from '../src/pullDistribution'
 import { MaterialStore, asBase64, baseline, type IO } from '../src/materials'
 import { memoryPack, openPack, maxPack } from '../src/materialZip'
-import { materialFixture, hex, mockPin, issue, signedPack } from './material-fixture'
+import { verifyProof } from '../src/materialProof'
+import { installedV1, materialFixture, hex, mockPin, issue, signedPack } from './material-fixture'
 
 const snapshot = materialFixture()
 const second = materialFixture('assets', '4.2', '1102')
@@ -43,6 +44,13 @@ function setup() {
   }
   return { storage, state, calls, port, store: new MaterialStore(port, undefined, mockPin) }
 }
+function withLegacy() {
+  const result = setup()
+  const { fixture, index } = installedV1()
+  result.storage.set('index', JSON.stringify(index))
+  for (const bytes of Object.values(fixture.data)) result.storage.set(hex(bytes), asBase64(bytes))
+  return { ...result, fixture, index }
+}
 const raw: Archive = {
   format: 'TideLedger',
   version: 1,
@@ -72,6 +80,103 @@ test('素材 · 新角色未收录时不判歪，补图后旧记录、月报、�
   assert.equal(await store.check(), false)
   assert.deepEqual(calls.slice(n), ['manifest'])
   assert.ok(!calls.join('').includes(raw.uid))
+})
+test('素材 · 先发目录，补齐图片后单独补专武，也可跳过中间快照', async () => {
+  const { store, calls, state, port } = setup()
+  const details = materialFixture('assets', '4.1', '1108', {
+    pending: true,
+    omit: ['icons/9991.webp', 'portraits/9991.webp'],
+  })
+  const art = materialFixture('assets', '4.1', '1108', { pending: true })
+  const final = materialFixture()
+  const original = JSON.stringify(raw)
+  await store.offline(memoryPack(details.pack))
+  assert.equal(store.active.catalog['9991'].icon, undefined)
+  assert.equal(store.active.catalog['9991'].portrait, undefined)
+  assert.equal(analyze(raw, store.active.catalog).gold[0].outcome, '待确认')
+  await store.offline(memoryPack(art.pack))
+  assert.ok(store.active.catalog['9991'].portrait)
+  assert.equal(paired(store.active.catalog, '9991'), undefined)
+  assert.equal(analyze(raw, store.active.catalog).gold[0].outcome, '待确认')
+  state.manifest = final.manifest
+  state.bytes = final.pack
+  assert.ok(await store.check())
+  assert.equal(calls.length, 4) // Only manifest, EOCD, directory, catalog.
+  assert.ok(calls.slice(1).every((key) => key.startsWith('tide-materials-v2/')))
+  assert.equal(paired(store.active.catalog, '9991'), '21099999')
+  assert.equal(paired(store.active.catalog, '21099999'), '9991')
+  assert.equal(analyze(raw, store.active.catalog).gold[0].outcome, '小保底')
+  const explicit = { ...raw, draws: [{ ...raw.draws[0], up: false }] }
+  assert.equal(analyze(explicit, store.active.catalog).gold[0].outcome, '歪')
+  const restart = new MaterialStore(port, undefined, mockPin)
+  await restart.load()
+  assert.equal(restart.active.catalog['9991'].weaponType, 1)
+  assert.equal(paired(restart.active.catalog, '9991'), '21099999')
+  const skip = setup().store
+  await skip.offline(memoryPack(details.pack))
+  await skip.offline(memoryPack(final.pack))
+  assert.deepEqual(skip.active.catalog, restart.active.catalog)
+  assert.equal(JSON.stringify(raw), original)
+})
+test('素材 · 新签名也不能撤销图片、改变类型、取消或改绑已确认的专武', async () => {
+  const { store } = setup()
+  await store.check()
+  const missing = materialFixture('assets', '4.2', '1108', { omit: ['portraits/9991.webp'] })
+  await assert.rejects(store.offline(memoryPack(missing.pack)), /图片/)
+  for (const action of ['delete', 'replace', 'type']) {
+    const data = structuredClone(snapshot.json)
+    const role = data.resources.find((x) => x.resource_id === 9991)!
+    if (action === 'delete') Reflect.deleteProperty(role, 'signature_weapon_id')
+    if (action === 'replace') {
+      Object.assign(role, { signature_weapon_id: 21099998 })
+      data.resources.push({ ...data.resources.at(-1)!, resource_id: 21099998 })
+    }
+    if (action === 'type') {
+      Object.assign(role, { weapon_type: 2 })
+      Object.assign(data.resources.at(-1)!, { weapon_type: 2 })
+    }
+    const catalog = Buffer.from(JSON.stringify(data))
+    const body = zipSync({ ...snapshot.files, 'catalog.json': catalog })
+    await assert.rejects(store.offline(memoryPack(signedPack(body, catalog).pack)), /专武|类型/)
+    assert.equal(store.active.hash, snapshot.descriptor.catalog)
+  }
+})
+test('素材 · 首次配对拒绝不合格五星、武器类型不明、冲突或非专武条目', async () => {
+  const { store } = setup()
+  for (const action of [
+    'missing',
+    'mismatch',
+    'range',
+    'duplicate',
+    'star',
+    '1104',
+    '1309',
+    '21010015',
+    '21020045',
+    '21020046',
+    '80080007',
+  ]) {
+    const data = structuredClone(snapshot.json)
+    const role = data.resources.find((x) => x.resource_id === 9991)!
+    const weapon = data.resources.at(-1)!
+    if (action === 'missing') Reflect.deleteProperty(weapon, 'weapon_type')
+    if (action === 'mismatch') Object.assign(role, { weapon_type: 2 })
+    if (action === 'range') Object.assign(weapon, { weapon_type: 6 })
+    if (action === 'duplicate') data.resources.push({ ...role, resource_id: 9992 })
+    if (action === 'star') Object.assign(weapon, { quality_level: 4 })
+    if (/^\d+$/.test(action)) {
+      const target = data.resources.find((x) => String(x.resource_id) === action)!
+      Object.assign(target, { weapon_type: 1 })
+      if (target.resource_type === 'role') {
+        Reflect.deleteProperty(role, 'signature_weapon_id')
+        Object.assign(target, { signature_weapon_id: 21099999 })
+      } else Object.assign(role, { signature_weapon_id: action })
+    }
+    const catalog = Buffer.from(JSON.stringify(data))
+    const body = zipSync({ ...snapshot.files, 'catalog.json': catalog })
+    await assert.rejects(store.offline(memoryPack(signedPack(body, catalog).pack)))
+    assert.equal(store.active, baseline)
+  }
 })
 test('素材 · 旧包无增量时只请求改变的图片，保留同内容缓存', async () => {
   const { state, store, storage, calls } = setup()
@@ -205,12 +310,17 @@ test('素材 · 离线检查组合哈希、非法路径、伪装图片、超限 
   assert.deepEqual(calls, ['manifest'])
   assert.equal(store.active, prev)
 })
-test('素材 · 同时支持官方快照目录以及 ZIP 根目录布局', async () => {
+test('素材 · V2 只接受潮迹根目录布局，拒绝旧上游前缀', async () => {
   const { store } = setup()
   const files = Object.fromEntries(
     Object.entries(snapshot.files).map(([p, b]) => ['resource-pack/' + p, b]),
   )
-  await store.offline(memoryPack(signedPack(zipSync(files, { level: 0 }), snapshot.catalog).pack))
+  await assert.rejects(
+    store.offline(memoryPack(signedPack(zipSync(files, { level: 0 }), snapshot.catalog).pack)),
+    /文件路径/,
+  )
+  assert.equal(store.active, baseline)
+  await store.offline(memoryPack(snapshot.pack))
   assert.equal(store.active.hash, snapshot.descriptor.catalog)
   assert.equal(store.active.catalog['9991'].star, 5)
   assert.equal(store.active.catalog['9991'].portrait, 'portraits/9991.webp')
@@ -225,6 +335,102 @@ test('签名 · 真正的内置公钥拒绝测试签名，未验签前不读取�
   altered[55] ^= 1
   await assert.rejects(store.offline(memoryPack(altered)), /摘要/)
   assert.equal(storage.size, 0)
+})
+test('签名 · v1 只可恢复缓存，在线、离线或替换尾标均不可新装', async () => {
+  const { fixture, store, state, calls, storage } = withLegacy()
+  await store.load()
+  const original = storage.get('index')
+  assert.ok(store.active.legacy)
+  state.manifest = fixture.manifest
+  await assert.rejects(verifyProof(fixture.manifest, mockPin, false), /签名/)
+  await assert.rejects(store.check(), /签名/)
+  assert.deepEqual(calls, ['manifest'])
+  await assert.rejects(store.offline(memoryPack(fixture.pack)), /签名/)
+  const disguised = fixture.pack.slice()
+  disguised.set(Buffer.from('TIDE2'), disguised.length - 5)
+  await assert.rejects(store.offline(memoryPack(disguised)), /签名/)
+  const oldFooter = snapshot.pack.slice()
+  oldFooter.set(Buffer.from('TIDE1'), oldFooter.length - 5)
+  await assert.rejects(store.offline(memoryPack(oldFooter)), /签名/)
+  for (const source of [undefined, 'short', ['0'.repeat(64)]]) {
+    state.manifest = issue({ ...snapshot.descriptor, source })
+    await assert.rejects(store.check(), /签名/)
+  }
+  assert.equal(storage.get('index'), original)
+})
+test('签名 · v1 高序号不阻止 v2，迁移失败不改旧缓存，回退后仍记住 v2 防重放水位', async () => {
+  const { store, state, storage, port, index, fixture } = withLegacy()
+  await store.load()
+  assert.ok(fixture.descriptor.serial > second.descriptor.serial)
+  state.manifest = second.manifest
+  state.bytes = second.pack
+  state.failCommit = true
+  await assert.rejects(store.check(), /disk full/)
+  assert.equal(storage.get('index'), JSON.stringify(index))
+  assert.ok(store.active.legacy)
+  state.failCommit = false
+  assert.equal(await store.check(), true)
+  assert.equal(store.active.hash, second.descriptor.catalog)
+  await store.rollback()
+  const restart = new MaterialStore(port, undefined, mockPin)
+  await restart.load()
+  assert.ok(restart.active.legacy && restart.held)
+  assert.equal(await restart.check(false, () => {}, false), false)
+  await assert.rejects(restart.offline(memoryPack(snapshot.pack)), /较旧/)
+  assert.equal(await restart.check(), true)
+  assert.equal(restart.active.hash, second.descriptor.catalog)
+  await restart.clear()
+  await assert.rejects(restart.offline(memoryPack(snapshot.pack)), /较旧/)
+})
+test('签名 · 同目录也切换到 v2 凭证，损坏的 v1 备份不影响当前版本', async () => {
+  const { storage, store, state, port } = setup()
+  const old = signedPack(snapshot.unsigned, snapshot.catalog, {}, true)
+  const { index } = installedV1()
+  index.head = index.active.proof = old.manifest
+  index.active.text = snapshot.catalog.toString()
+  index.active.hash = old.descriptor.catalog
+  storage.set('index', JSON.stringify(index))
+  for (const bytes of Object.values(snapshot.data)) storage.set(hex(bytes), asBase64(bytes))
+  await store.load()
+  assert.ok(store.active.legacy)
+  assert.equal(await store.check(), true)
+  assert.deepEqual(store.active.proof, snapshot.manifest)
+  const renew = signedPack(snapshot.unsigned, snapshot.catalog)
+  state.manifest = renew.manifest
+  assert.equal(await store.check(), false)
+  const saved = JSON.parse(storage.get('index')!)
+  assert.deepEqual(saved.legacyHead, old.manifest)
+  saved.legacyHead.signature = 'broken'
+  storage.set('index', JSON.stringify(saved))
+  const restart = new MaterialStore(port, undefined, mockPin)
+  await restart.load()
+  assert.ok(!restart.damaged && !restart.active.legacy)
+  assert.equal(restart.active.hash, snapshot.descriptor.catalog)
+  await assert.rejects(restart.rollback(), /签名/)
+  const next = materialFixture('assets', '4.2')
+  await restart.offline(memoryPack(next.pack))
+  assert.equal(JSON.parse(storage.get('index')!).legacyHead, undefined)
+})
+test('签名 · v1 本地离线回退可用，损坏目录、图片与跨通道凭证均退回内置', async () => {
+  for (const damage of ['none', 'catalog', 'image', 'head', 'active']) {
+    const { store, index, storage, port } = withLegacy()
+    if (damage === 'catalog') index.active.text += ' '
+    if (damage === 'image') storage.delete(index.active.images['icons/9991.webp'].hash)
+    if (damage === 'head') index.head = snapshot.manifest
+    if (damage === 'active') index.active.proof = snapshot.manifest
+    storage.set('index', JSON.stringify(index))
+    await store.load()
+    assert.equal(store.damaged, damage !== 'none')
+    if (damage === 'none') {
+      assert.ok(store.canRollback && store.active.legacy)
+      await store.rollback()
+      const restart = new MaterialStore(port, undefined, mockPin)
+      await restart.load()
+      assert.equal(restart.active, baseline)
+      assert.equal(await restart.check(), true)
+    }
+    assert.equal(store.active, baseline)
+  }
 })
 test('签名 · 过期、未来、异用途、重放与同序号冲突均拒绝', async () => {
   const { state, store, port } = setup()
@@ -317,7 +523,7 @@ test('审核 · 删除已有物品、改变星级或篡改专武时拒绝，含�
       )
     const catalog = Buffer.from(JSON.stringify(data))
     const body = zipSync({ ...snapshot.files, 'catalog.json': catalog })
-    await assert.rejects(store.offline(memoryPack(signedPack(body, catalog).pack)), /人工审核/)
+    await assert.rejects(store.offline(memoryPack(signedPack(body, catalog).pack)), /已拒绝更新/)
   }
 })
 

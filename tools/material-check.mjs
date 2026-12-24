@@ -2,17 +2,10 @@
 import { appendFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { pathToFileURL } from 'node:url'
-import {
-  channel,
-  digestPattern,
-  ensure,
-  feed,
-  maxPack,
-  repo,
-  verifyProof,
-} from '../src/materialProof.ts'
+import { channel, ensure, feed, repo, verifyProof } from '../src/materialProof.ts'
 import { githubRequest, readJSON } from './material-health.mjs'
-import { sourceURL, validateSource } from './material-source.ts'
+import { fingerprint, pinSources, validatePlan, versionNumber } from './material-source.ts'
+import { discoverCalendar } from './material-calendar.ts'
 
 const release =
   'https://api.github.com/repos/washls/TideLedger/releases/tags/' + channel.slice(0, -1)
@@ -56,74 +49,116 @@ async function checkArchive(request, seal) {
   throw Error('素材附件跳转过多')
 }
 
-export async function probe(mode, request = fetch, key) {
+export async function probe(mode, request = fetch, key, discover = discoverCalendar) {
   ensure(['watch', 'bootstrap', 'published'].includes(mode))
-  const upstream = await readJSON(request, sourceURL, true)
-  const source = validateSource(upstream, maxPack, digestPattern)
-  if (mode === 'watch') return { ...source, reason: 'watch', run: false }
+  const now = Date.now()
+  let seal, prior
   if (mode === 'bootstrap') {
-    // A transient failure or a missing manifest must never reset an established channel.
     let existing
     try {
       existing = await readJSON(request, release)
     } catch (e) {
       if (e.message !== 'HTTP 404') throw e
-      return { ...source, reason: 'bootstrap', run: true }
     }
-    ensure(
-      existing.prerelease && !existing.draft && existing.assets?.length === 0,
-      '素材通道已有文件，不允许重新初始化',
-    )
-    return { ...source, reason: 'bootstrap', run: true }
+    if (existing !== undefined)
+      ensure(
+        existing?.prerelease && !existing.draft && existing.assets?.length === 0,
+        '素材通道已有文件，不允许重新初始化',
+      )
   }
-  // An expired *authentic* receipt can be renewed. Never trust an invalid one.
-  const seal = await verifyProof(await readJSON(request, feed, true), key, false)
-  ensure(seal.serial <= Date.now() + 300000, '签发时间异常')
+  if (mode === 'published') {
+    seal = await verifyProof(await readJSON(request, feed, true), key, false)
+    ensure(seal.serial <= now + 300000, '签发时间异常')
+    prior = validatePlan(seal.sourcePlan)
+    ensure(fingerprint(prior) === seal.source, '发布来源记录不一致')
+    await checkArchive(request, seal)
+    // Renew first, even if the public announcement or any upstream repo is unavailable.
+    if (seal.expires - now <= week)
+      return {
+        plan: prior,
+        hash: seal.source,
+        serial: seal.serial,
+        expires: seal.expires,
+        reason: 'renew',
+        run: true,
+      }
+  }
+  let calendar, warning
+  try {
+    calendar = await discover(request, now, prior?.url)
+    ensure(
+      !prior || versionNumber(calendar.version) >= versionNumber(prior.version),
+      '公告版本早于已发行版本',
+    )
+  } catch (e) {
+    if (!prior) throw e
+    calendar = prior
+    warning = '公告暂不可用，仅维护已签发的国服版本'
+  }
+  let plan
+  try {
+    plan = await pinSources(calendar, request)
+  } catch (e) {
+    if (!prior || prior.version === calendar.version) throw e
+    plan = await pinSources(prior, request)
+    warning = '新版本配置尚未就绪，暂时维护上一版'
+  }
+  const hash = fingerprint(plan)
   const reason =
-    seal.source !== source.hash
-      ? 'changed'
-      : seal.expires - Date.now() <= week
-        ? 'renew'
-        : 'unchanged'
-  if (reason === 'unchanged') await checkArchive(request, seal)
+    mode !== 'published'
+      ? mode
+      : seal.source !== hash
+        ? 'changed'
+        : seal.pending
+          ? 'retry'
+          : 'unchanged'
   return {
-    ...source,
+    plan,
+    hash,
     reason,
-    run: reason !== 'unchanged',
-    expires: seal.expires,
-    serial: seal.serial,
+    warning,
+    next: calendar.next?.opensAt,
+    opened: calendar.opensAt,
+    run: reason !== 'watch' && reason !== 'unchanged',
+    serial: seal?.serial,
+    expires: seal?.expires,
   }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values } = parseArgs({ options: { mode: { type: 'string', default: 'published' } } })
   try {
-    const plan = await probe(values.mode, githubRequest)
-    const result =
+    const result = await probe(values.mode, githubRequest)
+    const { plan, reason, warning, next, expires } = result
+    const lines =
       [
-        'Upstream: ' + plan.tag,
-        'SHA-256: ' + plan.hash,
-        'Decision: ' + plan.reason,
-        ...(plan.expires
-          ? ['Current signature expires: ' + new Date(plan.expires).toISOString()]
-          : []),
+        'CN ' + plan.version + ' · ' + plan.url,
+        'Official publisher 429475503 · UTC+08:00 · opens ' + new Date(plan.opensAt).toISOString(),
+        'Checked ' + new Date().toISOString() + ' · ' + reason,
+        'Source SHA-256 ' + result.hash,
+        ...(next ? ['Next opening ' + new Date(next).toISOString()] : []),
+        ...(expires ? ['Signature expires ' + new Date(expires).toISOString()] : []),
+        ...(warning ? [warning] : []),
       ].join('\n\n') + '\n'
-    console.log(result)
-    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, result)
+    console.log(lines)
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines)
     if (process.env.GITHUB_OUTPUT)
       appendFileSync(
         process.env.GITHUB_OUTPUT,
-        'run=' +
-          plan.run +
-          '\nwatch=' +
-          (plan.reason === 'watch') +
-          '\nsource=' +
-          plan.hash +
-          '\nupstream_tag=' +
-          plan.tag +
-          '\nserial=' +
-          (plan.serial ?? 0) +
-          '\n',
+        Object.entries({
+          run: result.run,
+          watch: reason === 'watch',
+          reason,
+          source: result.hash,
+          plan: Buffer.from(JSON.stringify(plan)).toString('base64url'),
+          serial: result.serial ?? 0,
+          near: Boolean(
+            (next && next - Date.now() <= 2 * 3600000) ||
+              Date.now() - (result.opened ?? plan.opensAt) < 6 * 3600000,
+          ),
+        })
+          .map(([k, v]) => k + '=' + v + '\n')
+          .join(''),
       )
   } catch (error) {
     console.error('Material check failed:', error.message.replace(/https?:\S+/g, '[URL]'))

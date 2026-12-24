@@ -6,8 +6,10 @@ import javax.net.ssl.HttpsURLConnection;
 
 final class MaterialDownload {
     private static final int MB=1024*1024;
-    private static final String REPO="https://github.com/washls/TideLedger/releases/";
-    private static final String PACK="tide-materials-v1/tide-(?:delta-)?[0-9a-f]{64}\\.zip";
+    private static final String REPO="https://github.com/washls/TideLedger/releases/download/";
+    private static final String CHANNEL="tide-materials-v2/";
+    private static final String PACK=CHANNEL+"tide-(?:delta-)?[0-9a-f]{64}\\.zip";
+    private static final String MANIFEST=REPO+CHANNEL+"tide-manifest.json";
     private volatile HttpsURLConnection network;
     void cancel(){HttpsURLConnection c=network;if(c!=null)c.disconnect();}
     static void require(boolean condition)throws IOException{
@@ -24,9 +26,21 @@ final class MaterialDownload {
             return out.toByteArray();
         }
     }
+    static URL sourceURL(String key)throws IOException{
+        if("manifest".equals(key))return new URL(MANIFEST);
+        require(key.matches(PACK));
+        return new URL(REPO+key);
+    }
+    static boolean allowed(URL url){
+        String host=url.getHost(),href=url.toString();
+        return "https".equals(url.getProtocol())&&url.getUserInfo()==null&&url.getPort()==-1&&url.getRef()==null&&
+            (href.equals(MANIFEST)||(href.startsWith(REPO)&&href.substring(REPO.length()).matches(PACK))||
+                "release-assets.githubusercontent.com".equals(host)||"objects.githubusercontent.com".equals(host));
+    }
     byte[] download(String key,String range)throws IOException{
+        URL url=sourceURL(key);
         boolean manifest=key.equals("manifest");
-        require(manifest?range.isEmpty():key.matches(PACK));
+        require(!manifest||range.isEmpty());
         int max=65536;
         if(!manifest){
             require(range.matches("[0-9]{1,8}-[0-9]{1,8}"));
@@ -35,12 +49,8 @@ final class MaterialDownload {
             max=end-start+1;
             require(max>0&&max<=3*MB&&end<64*MB);
         }
-        URL url=new URL(REPO+(manifest?"download/tide-materials-v1/tide-manifest.json":"download/"+key));
         for(int step=0;step<5;step++){
-            String host=url.getHost();
-            require("https".equals(url.getProtocol())&&url.getUserInfo()==null&&url.getPort()==-1);
-            require(("github.com".equals(host)&&url.toString().startsWith(REPO)&&url.getQuery()==null)
-                ||"release-assets.githubusercontent.com".equals(host)||"objects.githubusercontent.com".equals(host));
+            require(allowed(url));
             HttpsURLConnection conn=(HttpsURLConnection)url.openConnection();
             network=conn;
             try{

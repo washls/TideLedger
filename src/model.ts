@@ -82,6 +82,7 @@ export type Item = {
   icon?: string
   portrait?: string
   sig?: string
+  weaponType?: number
 }
 export type Catalog = Record<string, Item>
 export const key = (r: Pick<Draw, 'pool' | 'topic'>) =>

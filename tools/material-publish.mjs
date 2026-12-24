@@ -9,11 +9,13 @@ import {
   digestPattern,
   ensure,
   feed,
+  footer,
   maxPack,
   pin,
   repo,
   verifyProof,
 } from '../src/materialProof.ts'
+import { fingerprint, repositories, validatePlan, versionNumber } from './material-source.ts'
 
 const project = 'washls/TideLedger'
 const tag = channel.slice(0, -1)
@@ -21,23 +23,43 @@ const manifest = 'tide-manifest.json'
 const path = '/repos/' + project + '/releases'
 const digest = (bytes) => 'sha256:' + createHash('sha256').update(bytes).digest('hex')
 const validID = (id) => Number.isSafeInteger(id) && id > 0
-const upstream = 'https://github.com/juliy819/wuwa-gacha-tool-resources'
 const marker = '<!-- tide-materials:end -->'
 
 // Keep the release and its offline download in sync, even after a signature renewal.
 // Read the attribution from the same tracked Markdown file visitors see on GitHub.
-function releaseNotes(files, sourceTag) {
-  ensure(/^resources-\d{4}\.\d{2}\.\d{2}-[a-f0-9]{8}$/.test(sourceTag), '上游快照标签不正确')
+function releaseNotes(files, seal) {
+  const plan = validatePlan(seal.sourcePlan)
+  ensure(fingerprint(plan) === seal.source, '素材来源与签名摘要不符')
+  ensure(
+    seal.pending === undefined || (Number.isSafeInteger(seal.pending) && seal.pending >= 0),
+    '待补全项目数量无效',
+  )
   const guide = readFileSync(new URL('../docs/materials/README.md', import.meta.url), 'utf8').trim()
   ensure(
-    guide.includes(upstream) &&
-      guide.includes('https://ww.nanoka.cc/') &&
-      guide.includes('素材来源声明'),
+    Object.values(repositories).every((repository) =>
+      guide.includes('https://github.com/' + repository),
+    ) && guide.includes('素材来源声明'),
     '素材来源声明缺失',
   )
-  const [pack, receipt] = files
-  const seal = JSON.parse(JSON.parse(decoder.decode(receipt.bytes)).payload)
-  const date = (value) => new Date(value).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
+  const [pack] = files
+  const date = (value) =>
+    new Date(value + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' ') + '（北京时间）'
+  const refs = Object.entries(repositories).flatMap(([id, name]) => {
+    const sha = plan[id]
+    return sha
+      ? [
+          '- [' +
+            name +
+            ' @ ' +
+            sha.slice(0, 10) +
+            '](https://github.com/' +
+            name +
+            '/commit/' +
+            sha +
+            ')',
+        ]
+      : []
+  })
   return [
     '**[下载当前签名 ZIP](' +
       repo +
@@ -49,13 +71,15 @@ function releaseNotes(files, sourceTag) {
       ' MiB · [签名清单](' +
       feed +
       ')',
-    '上游快照 [' + sourceTag + '](' + upstream + '/releases/tag/' + sourceTag + ')',
+    '国服 ' + plan.version + ' · [预下载公告](' + plan.url + ') · 开放于 ' + date(plan.opensAt),
+    ...(seal.pending ? ['有 ' + seal.pending + ' 项资料待补全，后续自动重试。'] : []),
+    '本次核对的仓库版本\n\n' + refs.join('\n'),
     '签发于 ' + date(seal.serial) + '，可在 ' + date(seal.expires) + ' 前安装。',
     '<details>\n<summary>核对 SHA-256</summary>\n\n' +
       '- 潮迹签名 ZIP　`' +
       digest(pack.bytes).slice(7) +
       '`\n' +
-      '- 上游原始 ZIP　`' +
+      '- 素材来源清单　`' +
       seal.source +
       '`\n\n</details>',
     guide,
@@ -79,13 +103,13 @@ async function artifact(directory, key, source, serial) {
   const zip = read(directory, name, maxPack)
   const n = seal.size
   // The ZIP comment must be the exact detached proof, not a different valid signature.
-  const footer = body.length.toString(16).padStart(8, '0') + 'TIDE1'
+  const suffix = body.length.toString(16).padStart(8, '0') + footer
   ensure(
     zip.length === n + body.length + 13 &&
       zip.readUInt32LE(n - 22) === 0x06054b50 &&
       zip.readUInt16LE(n - 2) === body.length + 13 &&
       zip.subarray(n, -13).equals(body) &&
-      zip.subarray(-13).equals(Buffer.from(footer)),
+      zip.subarray(-13).equals(Buffer.from(suffix)),
     '素材 ZIP 与清单不一致',
   )
   // Restore the unsigned EOCD length in the hash only. Upload the untouched signed bytes.
@@ -93,10 +117,13 @@ async function artifact(directory, key, source, serial) {
     .update(zip.subarray(0, n - 2))
     .update(Buffer.alloc(2))
   ensure(archive.digest('hex') === seal.archive, '素材 ZIP 摘要异常')
-  return [
-    { name, bytes: zip },
-    { name: manifest, bytes: body },
-  ]
+  return {
+    seal,
+    files: [
+      { name, bytes: zip },
+      { name: manifest, bytes: body },
+    ],
+  }
 }
 
 // Download anonymously and bind the receipt to the current API asset, even if a CDN serves stale data.
@@ -214,8 +241,8 @@ export async function publishMaterials({
         : env.PREVIOUS === '--published' && serial > 0),
     '发布计划不正确',
   )
-  const files = await artifact(directory, key, source, serial)
-  const notes = releaseNotes(files, env.TIDE_UPSTREAM_TAG)
+  const { files, seal } = await artifact(directory, key, source, serial)
+  const notes = releaseNotes(files, seal)
   const api = github(request, env.GH_TOKEN)
   const lookup = '/tags/' + tag
   let release = await api('GET', lookup, undefined, first)
@@ -225,7 +252,7 @@ export async function publishMaterials({
       target_commitish: env.GITHUB_SHA,
       prerelease: true,
       make_latest: 'false',
-      name: '潮迹 · 图鉴素材包（Windows / Android）',
+      name: '潮迹 · 图鉴素材包 V2（Windows / Android）',
       body: notes,
     })
   const assets = validateRelease(release)
@@ -233,7 +260,9 @@ export async function publishMaterials({
   else {
     const old = await previous(request, assets.get(manifest), key)
     ensure(
-      old.serial === serial && assets.has('tide-' + old.archive + '.zip'),
+      old.serial === serial &&
+        assets.has('tide-' + old.archive + '.zip') &&
+        versionNumber(seal.sourcePlan.version) >= versionNumber(old.sourcePlan?.version),
       '发布依据已改变，需重新审核',
     )
   }
