@@ -135,15 +135,76 @@ test('rejects unpinned, altered, expired, future or soon-expiring signed release
   }
 })
 
-test('rejects unrelated hosts, invalid JSON and oversized manifest bodies', async () => {
+test('an expired CDN link retries from the release with a fresh deadline and still verifies the manifest', async () => {
+  const asset = 'https://release-assets.githubusercontent.com/example'
+  const calls = []
+  const request = async (url, options) => {
+    if (url === workflow || url === runs) return fake()(url, options)
+    assert.equal(options.redirect, 'manual')
+    assert.equal(options.credentials, 'omit')
+    assert.equal(new Headers(options.headers).has('Authorization'), false)
+    calls.push({ url, signal: options.signal })
+    if (url === feed) return Response.redirect(asset + '?attempt=' + calls.length)
+    if (calls.length === 2) return new Response(null, { status: 403 })
+    return Response.json({ ...proof(), signature: 'invalid' })
+  }
+  const checks = await checkMaterialHealth(request, { key })
+  assert.deepEqual(
+    calls.map((c) => c.url),
+    [feed, asset + '?attempt=1', feed, asset + '?attempt=3'],
+  )
+  assert.equal(calls[0].signal, calls[1].signal)
+  assert.notEqual(calls[0].signal, calls[2].signal)
+  assert.equal(calls[2].signal, calls[3].signal)
+  assert.equal(checks[2].ok, false)
+  assert.match(checks[2].message, /不可信/)
+})
+
+test('transient download errors retry only once and report the asset and final status', async () => {
+  await Promise.all(
+    [403, 429, 503, new TypeError('fetch failed'), new DOMException('timeout', 'TimeoutError')].map(
+      async (failure) => {
+        let calls = 0
+        const request = async () => {
+          if (++calls > 1) return new Response(null, { status: 503 })
+          if (typeof failure !== 'number') throw failure
+          return new Response(null, { status: failure })
+        }
+        await assert.rejects(readJSON(request, feed, true), /素材清单.*HTTP 503/)
+        assert.equal(calls, 2)
+      },
+    ),
+  )
+  let calls = 0
+  await assert.rejects(
+    readJSON(async () => {
+      calls++
+      return new Response(null, { status: 403 })
+    }, workflow),
+    { message: 'HTTP 403' },
+  )
+  assert.equal(calls, 1)
+})
+
+test('does not retry missing, misdirected, malformed or oversized manifests', async () => {
   for (const [response, reason] of [
+    [new Response(null, { status: 404 }), /HTTP 404/],
     [Response.redirect('https://example.org/test', 302), /重定向/],
     [new Response('<html>'), /JSON/],
     [new Response(' '.repeat(65537)), /过大/],
   ]) {
-    const results = await checkMaterialHealth(fake({ [feed]: response }), { key })
+    const request = fake({ [feed]: response })
+    let calls = 0
+    const results = await checkMaterialHealth(
+      async (url, options) => {
+        if (url === feed) calls++
+        return request(url, options)
+      },
+      { key },
+    )
     assert.equal(results[2].ok, false)
     assert.match(results[2].message, reason)
+    assert.equal(calls, 1)
   }
 })
 

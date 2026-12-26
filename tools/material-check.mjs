@@ -1,20 +1,63 @@
 // Runs on Node 24 with a sparse checkout. No npm install, archive, or signing key.
+import { execFile } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
-import { parseArgs } from 'node:util'
+import { tmpdir } from 'node:os'
+import { parseArgs, promisify } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import { channel, ensure, feed, repo, verifyProof } from '../src/materialProof.ts'
-import { githubRequest, readJSON } from './material-health.mjs'
-import { fingerprint, pinSources, validatePlan, versionNumber } from './material-source.ts'
+import { githubRequest, readJSON, withAssetRetry } from './material-health.mjs'
+import {
+  commit,
+  fingerprint,
+  pinSources,
+  repositories,
+  validatePlan,
+  versionNumber,
+} from './material-source.ts'
 import { discoverCalendar } from './material-calendar.ts'
 
 const release =
   'https://api.github.com/repos/washls/TideLedger/releases/tags/' + channel.slice(0, -1)
 const week = 7 * 86400000
 
-async function checkArchive(request, seal) {
+// The public REST quota can be exhausted on shared runners. Ask Git for the same
+// exact ref without inheriting the job token, checkout credentials or Git config.
+export async function gitRef(repository, branch, run = promisify(execFile)) {
+  ensure(Object.values(repositories).includes(repository) && /^(main|\d+\.\d+)$/.test(branch))
+  const ref = 'refs/heads/' + branch
+  const { stdout } = await run(
+    'git',
+    [
+      '-c',
+      'http.followRedirects=false',
+      'ls-remote',
+      '--refs',
+      'https://github.com/' + repository + '.git',
+      ref,
+    ],
+    {
+      cwd: tmpdir(),
+      env: {
+        PATH: process.env.PATH,
+        SystemRoot: process.env.SystemRoot,
+        GIT_CONFIG_NOSYSTEM: '1',
+        GIT_CONFIG_GLOBAL: '/dev/null',
+        GIT_TERMINAL_PROMPT: '0',
+      },
+      timeout: 15000,
+      maxBuffer: 65536,
+      windowsHide: true,
+    },
+  )
+  if (stdout === '') return undefined // Successful query, no matching branch.
+  const sha = stdout.slice(0, 40)
+  ensure(commit.test(sha) && stdout.replace(/\r?\n$/, '') === sha + '\t' + ref, 'Git 分支响应异常')
+  return sha
+}
+
+async function checkArchive(request, seal, signal) {
   // HEAD is enough to catch a removed/truncated ZIP without downloading the pack.
   let url = repo + 'download/' + channel + 'tide-' + seal.archive + '.zip'
-  const signal = AbortSignal.timeout(20000)
   for (let i = 0; i < 5; i++) {
     const res = await request(url, {
       method: 'HEAD',
@@ -29,10 +72,7 @@ async function checkArchive(request, seal) {
       return
     }
     const next = res.headers.get('location')
-    ensure(
-      [301, 302, 303, 307, 308].includes(res.status) && next,
-      '素材附件不可用，HTTP ' + res.status,
-    )
+    ensure([301, 302, 303, 307, 308].includes(res.status) && next, 'HTTP ' + res.status)
     const target = new URL(next, url)
     ensure(
       target.protocol === 'https:' &&
@@ -49,7 +89,7 @@ async function checkArchive(request, seal) {
   throw Error('素材附件跳转过多')
 }
 
-export async function probe(mode, request = fetch, key, discover = discoverCalendar) {
+export async function probe(mode, request = fetch, key, discover = discoverCalendar, fallback) {
   ensure(['watch', 'bootstrap', 'published'].includes(mode))
   const now = Date.now()
   let seal, prior
@@ -71,7 +111,7 @@ export async function probe(mode, request = fetch, key, discover = discoverCalen
     ensure(seal.serial <= now + 300000, '签发时间异常')
     prior = validatePlan(seal.sourcePlan)
     ensure(fingerprint(prior) === seal.source, '发布来源记录不一致')
-    await checkArchive(request, seal)
+    await withAssetRetry('素材附件', (signal) => checkArchive(request, seal, signal))
     // Renew first, even if the public announcement or any upstream repo is unavailable.
     if (seal.expires - now <= week)
       return {
@@ -97,10 +137,10 @@ export async function probe(mode, request = fetch, key, discover = discoverCalen
   }
   let plan
   try {
-    plan = await pinSources(calendar, request)
+    plan = await pinSources(calendar, request, fallback)
   } catch (e) {
     if (!prior || prior.version === calendar.version) throw e
-    plan = await pinSources(prior, request)
+    plan = await pinSources(prior, request, fallback)
     warning = '新版本配置尚未就绪，暂时维护上一版'
   }
   const hash = fingerprint(plan)
@@ -128,7 +168,7 @@ export async function probe(mode, request = fetch, key, discover = discoverCalen
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values } = parseArgs({ options: { mode: { type: 'string', default: 'published' } } })
   try {
-    const result = await probe(values.mode, githubRequest)
+    const result = await probe(values.mode, githubRequest, undefined, discoverCalendar, gitRef)
     const { plan, reason, warning, next, expires } = result
     const lines =
       [

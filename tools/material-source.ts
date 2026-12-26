@@ -109,30 +109,53 @@ export function json(bytes: Uint8Array) {
 export async function pinSources(
   calendar: Pick<Plan, 'version' | 'opensAt' | 'url'>,
   request = fetch,
+  fallback?: (repository: string, branch: string) => Promise<string | undefined>,
 ) {
   const { version, opensAt, url } = calendar
   validatePlan({ version, opensAt, url, data: '0'.repeat(40), rules })
   async function ref(id: keyof typeof repositories) {
     const branch = id === 'webp' ? 'main' : version
-    const value = json(
-      await bounded(
+    const repository = repositories[id]
+    const label = repository + ' @ ' + branch
+    let bytes: Buffer
+    try {
+      bytes = await bounded(
         request,
-        'https://api.github.com/repos/' + repositories[id] + '/git/ref/heads/' + branch,
+        'https://api.github.com/repos/' + repository + '/git/ref/heads/' + branch,
         65536,
-      ),
-    )
+      )
+    } catch (error) {
+      if (!(error instanceof Error)) throw error
+      // A missing optional branch is normal. A failed lookup must not look like a change.
+      if (id !== 'data' && error.message === 'HTTP 404') return undefined
+      const transient =
+        error instanceof TypeError ||
+        error.name === 'TimeoutError' ||
+        /^HTTP (403|429|5\d\d)$/.test(error.message)
+      const reason = label + ' · ' + error.message
+      if (!fallback || !transient) throw Error(reason)
+      console.warn(reason + '，改用 Git 核对同一分支')
+      try {
+        const sha = await fallback(repository, branch)
+        if (id !== 'data' && sha === undefined) return undefined
+        assert(typeof sha === 'string' && commit.test(sha))
+        return sha
+      } catch {
+        throw Error(reason + '，Git 未能确认该分支的提交')
+      }
+    }
+    const value = json(bytes)
     assert(
       value.ref === 'refs/heads/' + branch &&
         value.object?.type === 'commit' &&
+        typeof value.object.sha === 'string' &&
         commit.test(value.object.sha),
+      label + ' · 分支响应异常',
     )
     return value.object.sha as string
   }
-  const [data, webp, png] = await Promise.all([
-    ref('data'),
-    ref('webp').catch(() => undefined),
-    ref('png').catch(() => undefined),
-  ])
+  const [data, webp, png] = await Promise.all([ref('data'), ref('webp'), ref('png')])
+  assert(data, '配置分支缺失')
   return validatePlan({ version, opensAt, url, data, webp, png, rules })
 }
 export function rawURL(plan: Plan, id: keyof typeof repositories, file: string) {

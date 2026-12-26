@@ -1,9 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { generateKeyPairSync, sign } from 'node:crypto'
-import { probe } from '../tools/material-check.mjs'
+import { gitRef, probe } from '../tools/material-check.mjs'
 import { feed, ttl } from '../src/materialProof.ts'
-import { fingerprint, validatePlan, bounded, rawURL, pinnedFile } from '../tools/material-source.ts'
+import {
+  fingerprint,
+  validatePlan,
+  bounded,
+  rawURL,
+  pinnedFile,
+  repositories,
+} from '../tools/material-source.ts'
 import { githubRequest } from '../tools/material-health.mjs'
 
 const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' })
@@ -101,6 +108,95 @@ test('bootstrap refuses a populated or unreachable channel', async () => {
   ])
     await assert.rejects(probe('bootstrap', client({ [release]: x }), key, notice))
 })
+test('shared REST failures resolve the same three refs anonymously without a spurious review', async () => {
+  const responses = client({ [feed]: seal() })
+  const seen = []
+  const request = async (url, options) => {
+    if (url === sourceURL) return new Response(null, { status: 403 })
+    if (url.includes('/alt3ri/')) return new Response(null, { status: 429 })
+    if (url.includes('/TomyJan/')) throw new TypeError('fetch failed')
+    return responses(url, options)
+  }
+  const run = async (file, args, opts) => {
+    assert.equal(file, 'git')
+    assert.deepEqual(args.slice(0, -2), ['-c', 'http.followRedirects=false', 'ls-remote', '--refs'])
+    assert.equal(opts.env.GIT_TERMINAL_PROMPT, '0')
+    assert.equal(opts.env.GIT_CONFIG_NOSYSTEM, '1')
+    assert.equal(opts.env.GIT_CONFIG_GLOBAL, '/dev/null')
+    assert.ok(!('GH_TOKEN' in opts.env) && !('GITHUB_TOKEN' in opts.env))
+    assert.ok(opts.timeout > 0 && opts.maxBuffer > 0 && !opts.shell)
+    const [url, ref] = args.slice(-2)
+    const id = Object.keys(repositories).find(
+      (k) => url === 'https://github.com/' + repositories[k] + '.git',
+    )
+    assert.equal(ref, 'refs/heads/' + (id === 'webp' ? 'main' : plan.version))
+    seen.push(id)
+    return { stdout: plan[id] + '\t' + ref + '\n' }
+  }
+  const result = await probe('published', request, key, notice, (repo, branch) =>
+    gitRef(repo, branch, run),
+  )
+  assert.deepEqual(seen.sort(), ['data', 'png', 'webp'])
+  assert.deepEqual(result.plan, plan)
+  assert.equal(result.reason, 'unchanged')
+  assert.equal(result.run, false)
+})
+test('only an exact single Git ref is accepted, and invalid REST data never uses Git', async () => {
+  const line = plan.data + '\trefs/heads/4.0\n'
+  for (const stdout of [
+    line + line,
+    line.replace('4.0', '4.1'),
+    line.slice(1),
+    line.replace('heads', 'tags'),
+  ])
+    await assert.rejects(
+      gitRef(repositories.data, '4.0', async () => ({ stdout })),
+      /分支响应异常/,
+    )
+  let calls = 0
+  for (const reply of [
+    new Response(null, { status: 404 }),
+    new Response(null, { status: 401 }),
+    { ref: 'refs/heads/other', object: { type: 'commit', sha: plan.data } },
+    { ref: 'refs/heads/4.0', object: { type: 'commit', sha: 'short' } },
+  ])
+    await assert.rejects(
+      probe('watch', client({ [sourceURL]: reply }), key, notice, async () => {
+        calls++
+        return plan.data
+      }),
+      /Arikatsu.*4\.0/,
+    )
+  assert.equal(calls, 0)
+})
+test('unresolved API errors cannot erase pinned image refs or pass an unavailable data source', async () => {
+  const webp = 'https://api.github.com/repos/alt3ri/WW_Asset_Webp/git/ref/heads/main'
+  const check = (url, status, fallback) =>
+    probe(
+      'published',
+      client({
+        [feed]: seal(),
+        [url]: new Response(null, { status }),
+      }),
+      key,
+      notice,
+      fallback,
+    )
+  await assert.rejects(
+    check(webp, 403, async () => {
+      throw Error('unavailable')
+    }),
+    /alt3ri.*main.*HTTP 403.*Git/,
+  )
+  await assert.rejects(
+    check(sourceURL, 503, async () => undefined),
+    /Arikatsu.*4\.0.*HTTP 503.*Git/,
+  )
+  assert.equal((await check(webp, 404)).plan.webp, undefined)
+  const updated = await check(sourceURL, 403, async () => 'f'.repeat(40))
+  assert.equal(updated.reason, 'changed')
+  assert.equal(updated.run, true)
+})
 test('missing calendar only permits the already signed version, pending and changed commits retry', async () => {
   const down = async () => {
     throw Error('Timeout')
@@ -135,6 +231,27 @@ test('missing, truncated or misdirected ZIP cannot silently pass', async () => {
       probe('published', client({ [feed]: seal(), [zip]: x }), key, notice),
       /附件/,
     )
+})
+test('a refused ZIP redirect is refreshed from the public URL using HEAD only', async () => {
+  const asset = 'https://release-assets.githubusercontent.com/file'
+  const calls = []
+  const responses = client({ [feed]: seal() })
+  const result = await probe(
+    'published',
+    async (url, options) => {
+      if (url !== zip && !url.startsWith(asset)) return responses(url, options)
+      assert.equal(options.method, 'HEAD')
+      assert.equal(options.redirect, 'manual')
+      calls.push(url)
+      if (url === zip) return Response.redirect(asset + '?attempt=' + calls.length)
+      if (calls.length === 2) return new Response(null, { status: 403 })
+      return new Response(null, { headers: { 'Content-Length': '2500' } })
+    },
+    key,
+    notice,
+  )
+  assert.deepEqual(calls, [zip, asset + '?attempt=1', zip, asset + '?attempt=3'])
+  assert.equal(result.reason, 'unchanged')
 })
 test('renewals need no announcement or table downloads, including exact week and expired receipt', async () => {
   for (const remaining of [week, week - 1, 0, -3600000]) {

@@ -1,4 +1,5 @@
 // Read-only probe for an independent scheduler or a manual check. No token required.
+import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { feed, verifyProof } from '../src/materialProof.ts'
@@ -24,9 +25,32 @@ export function githubRequest(url, options) {
   return fetch(url, options)
 }
 
+// Always restart at the public release URL. A CDN redirect may already have expired.
+export async function withAssetRetry(label, read) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await read(AbortSignal.timeout(20000))
+    } catch (error) {
+      const timeout = error.name === 'TimeoutError'
+      const network =
+        error instanceof TypeError && /^(fetch failed|terminated)$/.test(error.message)
+      const transient = timeout || network || /^HTTP (403|429|5\d\d)$/.test(error.message)
+      const reason = timeout ? '请求超时' : network ? '网络连接中断' : error.message
+      const message = label + ' · ' + reason.replace(/https?:\S+/gi, '[URL]')
+      if (!transient || attempt) throw Error(message)
+      console.warn(message + '，1 秒后重试')
+      await delay(1000)
+    }
+  }
+}
+
 export async function readJSON(request, url, manifest = false) {
+  const read = (signal) => readJSONOnce(request, url, manifest, signal)
+  return manifest ? withAssetRetry('素材清单', read) : read(AbortSignal.timeout(20000))
+}
+
+async function readJSONOnce(request, url, manifest, signal) {
   const limit = manifest ? 65536 : 1024 * 1024
-  const signal = AbortSignal.timeout(20000)
   for (let step = 0; step < 5; step++) {
     const response = await request(url, {
       signal,
