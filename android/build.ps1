@@ -13,6 +13,7 @@ if($version -notmatch '^\d+\.\d+\.\d+$' -or $manifest.manifest.versionName -cne 
 }
 $bt=(Resolve-Path -LiteralPath $BuildTools).Path
 $jar=(Resolve-Path -LiteralPath $Platform).Path
+$webKit = & "$PSScriptRoot/native/Get-AndroidWebKit.ps1"
 function Invoke-AndroidTool([string]$Program,[string[]]$Parameters){
   & $Program @Parameters
   if($LASTEXITCODE -ne 0){throw "构建工具失败 $Program"}
@@ -26,12 +27,18 @@ if(!$SkipWeb){
 }
 Invoke-AndroidTool "$bt/aapt2.exe" @('compile','--dir',"$work/res",'-o',"$folder/res.zip")
 Invoke-AndroidTool "$bt/aapt2.exe" @('link','-o',"$folder/base.apk",'-I',$jar,'--manifest','android/native/AndroidManifest.xml',"$folder/res.zip")
-Invoke-AndroidTool 'javac' @('-encoding','UTF-8','-source','8','-target','8','-Xlint:-options','-bootclasspath',"$bt/core-lambda-stubs.jar;$jar",'-d',"$folder/classes",'android/native/MainActivity.java','android/native/Updater.java','android/native/ReleaseRules.java','android/native/ApkProvider.java','android/native/MaterialFiles.java','android/native/MaterialDownload.java')
+Invoke-AndroidTool 'javac' @(
+  '-encoding','UTF-8','-source','8','-target','8','-Xlint:-options','-bootclasspath',"$bt/core-lambda-stubs.jar;$jar",
+  '-classpath',"$($webKit.Jar);$($webKit.Annotations)",'-d',"$folder/classes",
+  'android/native/MainActivity.java','android/native/CloudSessions.java','android/native/CloudProfiles.java',
+  'android/native/Updater.java','android/native/ReleaseRules.java','android/native/ApkProvider.java',
+  'android/native/MaterialFiles.java','android/native/MaterialDownload.java'
+)
 Invoke-AndroidTool 'jar' @('cf',"$folder/classes.jar",'-C',"$folder/classes",'.')
-Invoke-AndroidTool 'java' @('-cp',"$bt/lib/d8.jar",'com.android.tools.r8.D8','--release','--lib',$jar,'--min-api','28','--output',"$folder/dex","$folder/classes.jar")
+Invoke-AndroidTool 'java' @('-cp',"$bt/lib/d8.jar",'com.android.tools.r8.D8','--release','--lib',$jar,'--min-api','28','--output',"$folder/dex","$folder/classes.jar",$webKit.Jar)
 # Write assets with explicit ZIP paths. Some Windows aapt2 versions put
 # backslashes in nested names, which Android AssetManager cannot resolve.
-$items=@{}
+$items=@{'assets/licenses/androidx-webkit-LICENSE.txt'=$webKit.License}
 foreach($f in (Get-ChildItem -LiteralPath "$work/assets" -File -Recurse -Force)){
  $path=[IO.Path]::GetRelativePath($work,$f.FullName).Replace('\','/')
  if($path -cnotmatch '^assets/(official\.js|site/(icon\.png|index\.html|ui\.(css|js)|assets/(catalog\.json|(icons|portraits)/[0-9]+\.webp))|licenses/(NOTICES\.md|TideLedger\.txt|(fflate|echarts|zrender|lucide-react|tslib|react-dom|react|scheduler)-(licenses-LICENSE-d3|LICENSE(\.txt)?|NOTICE)\.txt))$'){throw "意外的 APK 资源 $path"}

@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import { Ledger } from '../src/db'
 import { CloudProfiles } from '../src/profiles'
 import {
+  Notice,
   readArchive,
   normalize,
   mergeDraws,
@@ -859,6 +860,41 @@ test('登录状态 · 清理失败仍立即停止复用，重启可再次清除'
   assert.equal(db.get('cloudPartitionsV1'), '{}')
   db.close()
 })
+test('登录状态 · 普通同步不能把 A 的分区改绑给 B，更新登录写入失败保留原分区', async () => {
+  let index = '',
+    failed = false
+  const create = () =>
+    new CloudProfiles(
+      (key) => ({ key }),
+      async () => {},
+      {
+        get: () => index,
+        put: (_key, value) => {
+          if (failed) throw Error('写入失败')
+          index = value
+        },
+      },
+    )
+  const profiles = create()
+  const a = profiles.start('')
+  await a.finish('100000001')
+  const b = profiles.start('100000001', true)
+  await b.finish('100000002')
+  const original = index
+  await assert.rejects(profiles.start('100000001').finish('100000002'), /档案不一致/)
+  const retry = profiles.start('100000001', true)
+  failed = true
+  await assert.rejects(retry.finish('100000001'), /写入失败/)
+  failed = false
+  await profiles.discardPending()
+  assert.equal(index, original)
+  for (const saved of [profiles, create()]) {
+    assert.equal(saved.start('100000001').profile.key, a.profile.key)
+    assert.equal(saved.start('100000002').profile.key, b.profile.key)
+    assert.ok(saved.has('100000001') && saved.has('100000002'))
+    assert.ok(!saved.has('100000003'))
+  }
+})
 const cloudTestLink = url.replace(
   'player_id=0',
   'player_id=123456789&resources_id=pool&record_id=fixture%2Btest&svr_id=cn',
@@ -1012,6 +1048,110 @@ test('同步 · 有效会话进度直接进入各池，官网要求登录时才�
     },
   })
   assert.deepEqual(steps.slice(0, 3), ['检查云鸣潮登录状态', '等待云鸣潮', '云鸣潮'])
+})
+test('同步 · 所选账号与官网 UID 不一致时，直接云端与本机回退均禁止查询和切换', async () => {
+  for (const mode of ['auto', 'cloud'] as const) {
+    const { options, events } = syncMock()
+    await assert.rejects(
+      synchronize({
+        ...options,
+        mode,
+        active: '100000001',
+        local: () => {
+          throw new Notice('本机日志与所选账号不匹配')
+        },
+        approve: async () => assert.fail('普通同步不能通过确认框改绑账号'),
+        fetcher: async () => assert.fail('不应查询其他账号的卡池'),
+      }),
+      /登录其他账号并同步/,
+    )
+    assert.deepEqual(events, ['云'])
+  }
+})
+test('同步 · 仅有效官网记录页的错号会撤销原分区，其他账号重启后仍可复用', async () => {
+  let index = ''
+  const cleared: string[] = []
+  const restart = () =>
+    new CloudProfiles(
+      (key) => ({ key }),
+      async ({ key }) => {
+        cleared.push(key)
+      },
+      {
+        get: () => index,
+        put: (_key, value) => {
+          index = value
+        },
+      },
+    )
+  const profiles = restart()
+  const active = '100000001',
+    other = '123456789'
+  const a = profiles.start('')
+  await a.finish(active)
+  const b = profiles.start(active, true)
+  await b.finish(other)
+  const { options } = syncMock()
+  const login = profiles.start(active)
+  const sync = { ...options, active, mode: 'cloud' as const, onCloudMismatch: login.revokeMismatch }
+  const correct = cloudTestLink.replaceAll(other, active)
+  for (const raw of [
+    '',
+    cloudTestLink.replaceAll(other, 'invalid'),
+    cloudTestLink.replace('aki-game.com', 'example.com'),
+  ])
+    await assert.rejects(synchronize({ ...sync, cloud: async () => raw }), /未提供有效/)
+  const ctrl = new AbortController()
+  await assert.rejects(
+    synchronize({
+      ...sync,
+      signal: ctrl.signal,
+      cloud: async () => {
+        ctrl.abort()
+        return cloudTestLink
+      },
+    }),
+    /取消/,
+  )
+  await assert.rejects(
+    synchronize({
+      ...sync,
+      cloud: async () => correct,
+      fetcher: async () => Response.json({ code: 0, playerId: other, data: [] }),
+    }),
+    /响应账号不一致/,
+  )
+  assert.deepEqual(cleared, [])
+  assert.equal(profiles.start(active).profile, a.profile)
+  await assert.rejects(synchronize(sync), /官网登录账号与当前档案不一致/)
+  await login.finish()
+  assert.deepEqual(cleared, [a.profile.key])
+  assert.equal(profiles.start(other).profile, b.profile)
+  const reopened = restart()
+  assert.equal(reopened.start(other).profile.key, b.profile.key)
+  assert.ok(!reopened.has(active))
+  assert.notEqual(reopened.start(active).profile.key, a.profile.key)
+})
+test('同步 · 独立登录跳过本机，同号或换号都先核对，取消后不发请求', async () => {
+  for (const active of ['123456789', '100000001']) {
+    const { options, events } = syncMock()
+    const config = {
+      ...options,
+      mode: 'newCloud' as const,
+      active,
+      onCloudMismatch: async () => assert.fail('新登录不应撤销原分区'),
+      approve: async (uid: string) => {
+        events.push(uid)
+        return false
+      },
+      fetcher: async () => assert.fail('取消后不应发请求'),
+    }
+    await assert.rejects(synchronize(config), /取消/)
+    assert.deepEqual(events, ['云', '123456789'])
+    const result = await synchronize({ ...options, mode: 'newCloud', active })
+    assert.equal(result.book.uid, '123456789')
+    assert.deepEqual(events, ['云', '123456789', '云'])
+  }
 })
 test('同步 · 常驻池实际名称可正常归类，角色与武器仍严格隔离', async () => {
   const v = await request(url, fakeOnline)

@@ -168,6 +168,7 @@ function App() {
         Owner('')
       }
       if (res.error) {
+        if (res.state) set(res.state)
         if (modal || syncOp || op === 'import') {
           if (!modal) M('sync')
           Err(res.error)

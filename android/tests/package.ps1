@@ -12,6 +12,10 @@ if(!$Apk){$Apk="release/android/$filename"}
 if((Split-Path -Leaf $Apk) -cne $filename){throw 'APK filename must match project version'}
 $classes=Join-Path "$PWD/_work/android" 'test-classes'
 [IO.Directory]::CreateDirectory($classes)|Out-Null
+javac -encoding UTF-8 -d $classes android/native/CloudProfiles.java android/tests/CloudProfilesTest.java
+if($LASTEXITCODE){throw 'failed to compile cloud profile tests'}
+java -cp $classes io.github.washls.tideledger.CloudProfilesTest
+if($LASTEXITCODE){throw 'cloud profile tests failed'}
 javac -encoding UTF-8 -d $classes android/native/ReleaseRules.java android/tests/ReleaseRulesTest.java
 if($LASTEXITCODE){throw 'failed to compile updater tests'}
 java -cp $classes io.github.washls.tideledger.ReleaseRulesTest

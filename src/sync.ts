@@ -144,11 +144,12 @@ export function localCandidate(custom: string, active = '') {
 }
 export type Step = { phase: string; done: number; total: number }
 export type SyncOptions = {
-  mode: 'auto' | 'cloud' | 'link'
+  mode: 'auto' | 'cloud' | 'newCloud' | 'link'
   raw?: string
   active?: string
   local: () => Candidate | Promise<Candidate>
   cloud: (reason: string, onVisible: () => void) => Promise<string>
+  onCloudMismatch?: () => Promise<void>
   approve: (id: string, source: string) => Promise<boolean>
   progress?: (p: Step) => void
   catalog?: () => Promise<Catalog>
@@ -199,6 +200,15 @@ export async function synchronize(config: SyncOptions) {
   check(!config.signal?.aborted, '已取消同步')
   state('检查云鸣潮登录状态')
   const raw = await config.cloud(reason, () => state('等待云鸣潮'))
+  check(!config.signal?.aborted, '已取消同步')
   check(historyPage(raw), '云端未提供有效的国服唤取记录页')
-  return run(raw, '云鸣潮')
+  // A normal sync (including automatic fallback) belongs to the selected UID.
+  // Only a separate login window may offer to switch or refresh its saved login.
+  if (config.active && config.mode !== 'newCloud' && parseLink(raw).playerId !== config.active) {
+    await config.onCloudMismatch?.()
+    throw new Notice(
+      '官网登录账号与当前档案不一致，未同步。请再次同步并登录所选账号，或到「切换账号 → 登录其他账号并同步」添加账号。',
+    )
+  }
+  return run(raw, '云鸣潮', config.mode === 'newCloud' && !!config.active)
 }

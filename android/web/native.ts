@@ -9,7 +9,9 @@ declare global {
       cover(page: number): string
       setCover(page: number, value: string): boolean
       update(action: 'check' | 'download' | 'install' | 'local'): void
-      openCloud(): void
+      openCloud(uid: string, fresh: boolean, attempt: number): void
+      finishCloud(attempt: number, verifiedUid: string): boolean
+      hasLogin(uid: string): boolean
       cancel(): void
       resetLogin(): void
       pick(): void
@@ -19,7 +21,7 @@ declare global {
       query(id: number, body: string): void
     }
     materialReply: (id:number,value:string|null)=>void
-    mobileEvent: (kind: string, payload: string) => void
+    mobileEvent: (kind: string, payload: string, attempt?: number) => void
     tideBack: () => void
     tideReply: (id: number, result: string) => void
   }
@@ -67,6 +69,6 @@ export function fetchBook(
   )
   const args = parseLink(link)
   if (uid && uid !== args.playerId)
-    throw new Notice('官网与当前账号不一致，未写入记录。可切换本地档案，或选择「同步其他账号」。')
+    throw new Notice('官网与当前账号不一致，未写入记录。请切换到对应的本地档案，或点「同步其他账号」单独登录。')
   return request(link, transport, progress, signal, catalog)
 }

@@ -44,10 +44,13 @@ export function openCloud(
   reason: string,
   signal?: AbortSignal,
   notify?: (event: string) => void,
+  newLogin = false,
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new Notice('已取消同步'))
-    const title = '云鸣潮 · mc.kurogames.com  |  请在官网登录，随后将自动打开「工具 → 唤取记录」'
+    const title = newLogin
+      ? '云鸣潮 · mc.kurogames.com  |  请登录要同步的账号，其他账号的登录状态会保留'
+      : '云鸣潮 · mc.kurogames.com  |  请在官网登录，随后将自动打开「工具 → 唤取记录」'
     const child = new BrowserWindow({
       // A Windows owned window can disappear from the taskbar when minimized.
       // The ledger cancels this operation on close via the AbortSignal.
@@ -190,5 +193,6 @@ export function openCloud(
       }
     })
     void child.loadURL(cloudHome).catch(() => finish('', '无法加载云鸣潮官网，请稍后重试'))
+    if (newLogin) reveal()
   })
 }

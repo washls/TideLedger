@@ -14,7 +14,7 @@ import {
 import type { Account } from './model'
 
 type Props = {
-  accounts: Account[]
+  accounts: (Account & { cloudSaved?: boolean })[]
   active: string
   busy: boolean
   perform: (op: string, arg?: unknown) => Promise<boolean | undefined>
@@ -107,6 +107,7 @@ export function Accounts({ accounts, active, busy, perform }: Props) {
                           </span>
                           <small>
                             {a.count.toLocaleString('zh-CN')} 抽　·　{date} 更新
+                            {a.cloudSaved && '　·　已保存登录'}
                           </small>
                         </span>
                         {selected ? <strong>当前</strong> : <ChevronRight size={17} />}
@@ -129,7 +130,7 @@ export function Accounts({ accounts, active, busy, perform }: Props) {
               )
             })}
           </div>
-          <small>切换只读取本地档案。需要更新时，点「同步记录」。</small>
+          <small>切换只读取本地档案。云鸣潮同步会使用所选账号的登录状态。</small>
         </>
       ) : (
         <div className="accountEmpty">
@@ -153,7 +154,7 @@ export function Accounts({ accounts, active, busy, perform }: Props) {
             导入 JSON
           </button>
         </div>
-        <small>官网会话仅保存在本机。不同 UID 的记录、保底和规划分别保存。</small>
+        <small>新窗口可登录其他账号或重新登录当前账号。各账号的登录状态在本机独立保存。</small>
       </div>
     </section>
   )

@@ -77,6 +77,7 @@ function current() {
   const data = ledger.state()
   return {
     ...data,
+    accounts: data.accounts.map((a) => ({ ...a, cloudSaved: cloudProfiles.has(a.uid) })),
     version: app.getVersion(),
     day: ledger.get('theme') === 'day',
     syncMaterials: ledger.get('syncMaterials') !== 'off',
@@ -145,7 +146,7 @@ async function invoke(op: string, arg: any) {
     busy = true
     try {
       await cloudProfiles.clearAll()
-      return { msg: '已清除本机所有云端登录状态，本地档案已保留' }
+      return { state: current(), msg: '已清除本机所有云端登录状态，本地档案已保留' }
     } finally {
       busy = false
     }
@@ -207,8 +208,9 @@ async function invoke(op: string, arg: any) {
   if (op === 'sync' || op === 'cloud' || op === 'newCloud') {
     check(!busy, '正在同步中')
     check(!arg || typeof arg === 'string', '链接参数无效')
-    const active = ledger.get('active')
-    const cloudOnly = op !== 'sync'
+    // Older ledgers may have accounts but no explicit selection. Match the UI.
+    const active = ledger.get('active') || ledger.state().active
+    const newLogin = op === 'newCloud'
     let login: ReturnType<typeof cloudProfiles.start> | undefined
     let importedUid: string | undefined
     const ctrl = (activeSync = new AbortController())
@@ -220,7 +222,7 @@ async function invoke(op: string, arg: any) {
           '自测仅可使用隔离目录及模拟链接',
         )
       const { book, failed, source, counts } = await synchronize({
-        mode: cloudOnly ? 'cloud' : arg ? 'link' : 'auto',
+        mode: op === 'sync' ? (arg ? 'link' : 'auto') : op,
         raw: arg,
         active,
         signal: ctrl.signal,
@@ -248,26 +250,44 @@ async function invoke(op: string, arg: any) {
             }
           : undefined,
         cloud: async (reason, onVisible) => {
+          await cloudProfiles.discardPending()
+          check(!ctrl.signal.aborted, '已取消同步')
+          login = cloudProfiles.start(active, newLogin)
           if (verify && op === 'newCloud')
             return 'https://aki-gm-resources.aki-game.com/aki/gacha/index.html#/record?svr_id=fixture&player_id=100000003&record_id=mock&resources_id=trial'
           if (verify && (op === 'cloud' || active === '100000001'))
             return 'https://aki-gm-resources.aki-game.com/aki/gacha/index.html#/record?svr_id=fixture&player_id=100000001&record_id=mock&resources_id=trial'
           if (verify) throw new Notice(reason + '。已转到云鸣潮，隔离自测不连接真实账号')
-          await cloudProfiles.discardPending()
-          check(!ctrl.signal.aborted, '已取消同步')
-          login = cloudProfiles.start(active, op === 'newCloud')
-          return openCloud(login.profile, reason, ctrl.signal, (event) => {
-            if (event === '等待云鸣潮') onVisible()
-          })
+          return openCloud(
+            login.profile,
+            reason,
+            ctrl.signal,
+            (event) => {
+              if (event === '等待云鸣潮') onVisible()
+            },
+            newLogin,
+          )
+        },
+        onCloudMismatch: async () => {
+          try {
+            await login?.revokeMismatch()
+          } catch {
+            throw new Notice('官网登录账号与当前档案不一致，未同步。错号登录状态清理失败，请稍后重试。')
+          }
         },
         approve: async (uid, source) => {
           if (verify) return op === 'newCloud' && uid === '100000003'
+          const sameAccount = newLogin && uid === active
           const reply = await dialog.showMessageBox(win, {
             type: 'question',
             title: '潮迹 · 核对账号',
-            message: '同步 ' + displayFilename(uid) + ' 的记录？',
-            detail: '来源为' + source + '，可能与当前游戏账号不同。确认后将按 UID 单独保存。',
-            buttons: ['同步此账号', '取消'],
+            message: sameAccount
+              ? '登录的仍是当前账号 ' + displayFilename(uid) + '，继续同步？'
+              : '同步 ' + displayFilename(uid) + ' 的记录？',
+            detail: newLogin
+              ? '同步成功后会保存该账号的新登录状态，其他账号不受影响。取消可保留原登录状态。'
+              : '来源为' + source + '，可能与当前游戏账号不同。确认后将按 UID 单独保存。',
+            buttons: [sameAccount ? '更新登录并同步' : '同步此账号', '取消'],
             cancelId: 1,
             defaultId: 1,
           })
@@ -305,6 +325,10 @@ async function invoke(op: string, arg: any) {
           sessionWarning,
         partial: !!failed.length,
       }
+    } catch (e) {
+      // The account list may need to drop the saved-login indicator.
+      if (login && e instanceof Notice) return { error: e.message, state: current() }
+      throw e
     } finally {
       // Discard unsuccessful fresh logins without disturbing the prior account.
       if (login && !importedUid) await login.finish().catch(() => {})

@@ -326,7 +326,11 @@ export async function verifyWindow(w: BrowserWindow, dir: string, db: Ledger) {
   assert.equal(db.state().accounts.length, 3)
   assert.equal(db.state().book?.draws.length, 1)
   assert.equal(db.book('100000001')?.draws.length, b.draws.length)
+  assert.deepEqual(Object.values(JSON.parse(db.get('cloudPartitionsV1'))), ['100000003'])
   await click('切换账号')
+  assert.ok(
+    await js("document.querySelector('.accountPick[aria-current]').textContent.includes('已保存登录')"),
+  )
   await js(
     "Array.from(document.querySelectorAll('.accountPick')).find(el=>el.innerText.includes('主号')).click()",
   )
@@ -384,12 +388,15 @@ export async function verifyWindow(w: BrowserWindow, dir: string, db: Ledger) {
   await click('同步方式')
   await snap('day-sync')
   await click('清除所有云端登录状态')
+  for (let i = 0; i < 50 && db.get('cloudPartitionsV1') !== '{}'; i++) await pause(100)
   assert.equal(db.get('cloudPartitionsV1'), '{}')
   assert.equal(db.state().active, '100000001')
   assert.equal(db.state().book?.draws.length, b.draws.length)
   db.put('path', dir)
   await click('直接用云鸣潮')
   await pause(500)
+  const savedLogin = db.get('cloudPartitionsV1')
+  assert.deepEqual(Object.values(JSON.parse(savedLogin)), ['100000001'])
   await js("document.querySelector('.summaryLink').click()")
   await snap('day-result')
   assert.equal(db.state().book?.draws.length, b.draws.length + 1)
@@ -426,6 +433,7 @@ export async function verifyWindow(w: BrowserWindow, dir: string, db: Ledger) {
   fs.writeFileSync(path.join(dir, 'Client.log'), 'no url in fixture')
   await click('同步记录')
   await pause(350)
+  assert.equal(db.get('cloudPartitionsV1'), savedLogin)
   assert.equal(db.state().history[0].added, 0)
   assert.equal(db.state().book?.draws.length, b.draws.length + 1)
   await click('切换至夜间模式')

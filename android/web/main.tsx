@@ -30,6 +30,7 @@ import { Analysis, Planner } from '../../src/analysis'
 import { drawReport } from '../../src/report'
 import { parseFile, combine, loadLedger, type Ledger } from './store'
 import { fetchBook } from './native'
+import { parseLink } from '../../src/io'
 import { RecordPaste } from '../../src/RecordPaste'
 import { Cover } from '../../src/Cover'
 import { offlineCatalog, setupMaterials, updateMaterials, useMaterials } from '../../src/materialRuntime'
@@ -92,7 +93,7 @@ function App({ start }: { start: Ledger }) {
     [panel, M] = useState(''),
     [msg, notify] = useState(''),
     [busy, B] = useState(''),
-    [report, setReport] = useState<{ text: string; counts?: (number | null)[] }>()
+    [report, setReport] = useState<{ text: string; counts?: (number | null)[]; loginWarning?: boolean }>()
   const [pending, F] = useState<Archive>(),
     [uidVisible, V] = useState(false),
     [alias, A] = useState('')
@@ -104,7 +105,8 @@ function App({ start }: { start: Ledger }) {
   const data = useMemo(() => (book ? analyze(book, library.catalog) : undefined), [book?.draws, book?.complete,library])
   const main = useRef<HTMLElement>(null),
     request = useRef<AbortController | null>(null),
-    expected = useRef('')
+    cloudSerial = useRef(0),
+    cloud = useRef<{ attempt: number; uid: string; fresh: boolean; sameLink?: string } | null>(null)
   const title = demo ? '演示档案' : current?.alias || (current ? mask(current.book.uid) : '本地档案')
   const [error, E] = useState('')
   const [upgrade, setUpdate] = useState({stage:'idle', label:''})
@@ -138,6 +140,7 @@ function App({ start }: { start: Ledger }) {
     else commit({ ...state, plan: p })
   }
   function close() {
+    if (cloud.current?.sameLink) finishCloud()
     setOptionsOpen(false)
     R(undefined)
     M('')
@@ -163,7 +166,7 @@ function App({ start }: { start: Ledger }) {
   }
   function merge(a: Archive, counts?: (number | null)[]) {
     const { ledger, added } = combine(state, a)
-    if (!commit(ledger)) return
+    if (!commit(ledger)) return false
     showDemo(false)
     const total = ledger.accounts.find((u) => u.book.uid === a.uid)!.book.draws.length
     setReport({
@@ -171,25 +174,48 @@ function App({ start }: { start: Ledger }) {
       counts,
     })
     M('本次导入')
+    return true
   }
-  function sync(other = false) {
-    if (busy) return
+  function sync(fresh = false) {
+    if (busy || request.current || cloud.current) return
     close()
-    expected.current = other ? '' : state.active
-    B('正在检查云鸣潮登录状态')
+    const attempt = ++cloudSerial.current
+    cloud.current = { attempt, uid: state.active, fresh }
+    B(fresh ? '正在打开独立登录页' : '正在检查云鸣潮登录状态')
     if (state.syncMaterials!==false) void updateMaterials('auto')
-    native.openCloud()
+    try {
+      native.openCloud(state.active, fresh, attempt)
+    } catch {
+      stopSync()
+      fail(new Notice('无法打开云鸣潮登录页，请重试或粘贴记录链接。'))
+    }
   }
-  function cancel() {
+  function finishCloud(verifiedUid = '') {
+    const login = cloud.current
+    if (!login) return true
+    cloud.current = null
+    try {
+      return native.finishCloud(login.attempt, verifiedUid)
+    } catch {
+      return false
+    }
+  }
+  function stopSync() {
     request.current?.abort()
     request.current = null
-    native.cancel()
+    if (cloud.current?.sameLink) M('')
+    finishCloud()
     B('')
   }
-  async function readHistory(value: string, uid: string) {
+  function cancel() {
+    native.cancel()
+    stopSync()
+  }
+  async function readHistory(value: string, uid: string, attempt?: number) {
     if (request.current) return
     const controller = new AbortController()
     request.current = controller
+    let verifiedUid = ''
     B('正在同步 · 0 / 13')
     try {
       const result = await fetchBook(
@@ -202,38 +228,51 @@ function App({ start }: { start: Ledger }) {
         library.catalog,
       )
       if (controller.signal.aborted) return
-      merge(result.book, result.counts)
+      if (merge(result.book, result.counts)) verifiedUid = result.book.uid
     } catch (e) {
       if (!controller.signal.aborted) fail(e)
     } finally {
       if (request.current === controller) {
+        // Only a committed cloud import can associate its login with a UID.
+        if (attempt && !finishCloud(verifiedUid) && verifiedUid)
+          setReport((report) => report && { ...report, loginWarning: true })
         B('')
         request.current = null
       }
     }
   }
-  async function event(kind: string, value: string) {
+  async function event(kind: string, value: string, attempt?: number) {
+    const login = cloud.current
+    if (attempt !== undefined && login?.attempt !== attempt) return
     try {
       if (kind.startsWith('update:')) {
         setUpdate({ stage: kind.slice(7), label: value })
       } else if (kind === 'history') {
-        if (busy) await readHistory(value, expected.current)
+        if (!login || !attempt || login.sameLink || request.current) return
+        if (login.fresh && login.uid && parseLink(value).playerId === login.uid) {
+          login.sameLink = value
+          B('')
+          M('已登录当前账号')
+        } else {
+          await readHistory(value, login.fresh ? '' : login.uid, attempt)
+        }
       } else if (kind === 'file') {
+        if (login || request.current) return
         const file = parseFile(value, library.catalog)
         close()
         F(file)
         M('导入确认')
       } else if (kind === 'cancel') {
-        B('')
+        stopSync()
       } else if (kind === 'error') {
-        B('')
+        stopSync()
         fail(new Notice(value))
       } else if (kind === 'ok') {
-        B('')
+        if (!login && !request.current) B('')
         toast(value)
       }
     } catch (e) {
-      B('')
+      stopSync()
       fail(e)
     }
   }
@@ -472,9 +511,30 @@ function App({ start }: { start: Ledger }) {
               {panel === '本次导入' && (
                 <>
                   <div className={s.importSummary}>{report?.text}</div>
+                  {report?.loginWarning && (
+                    <small role="alert">记录已保存，登录状态未能保存。下次同步可能需要重新登录。</small>
+                  )}
                   {report?.counts && <SyncCounts counts={report.counts} />}
                   <button className="primary" onClick={close}>
                     查看总览
+                  </button>
+                </>
+              )}
+              {panel === '已登录当前账号' && (
+                <>
+                  <p>登录的账号 {mask(state.active)} 与当前档案相同。继续会更新当前档案。如需换号，请取消后重新登录。</p>
+                  <button onClick={close}>取消</button>
+                  <button
+                    onClick={() => {
+                      const login = cloud.current
+                      if (!login?.sameLink) return
+                      const link = login.sameLink
+                      login.sameLink = undefined
+                      M('')
+                      void readHistory(link, login.uid, login.attempt)
+                    }}
+                  >
+                    同步当前账号
                   </button>
                 </>
               )}
@@ -493,7 +553,8 @@ function App({ start }: { start: Ledger }) {
                       }}
                     >
                       <span className="grow">
-                        {a.alias || '本地档案'}
+                        {a.alias || '本地档案'}{' '}
+                        {native.hasLogin(a.book.uid) && <span className="badge good">已保存登录</span>}
                         <br />
                         <small>
                           {uidVisible ? a.book.uid : mask(a.book.uid)} · {num(a.book.draws.length)} 抽
@@ -503,7 +564,7 @@ function App({ start }: { start: Ledger }) {
                     </button>
                   ))}
                   {materialSwitch}
-                    <button onClick={() => sync(true)}>
+                  <button onClick={() => sync(true)}>
                     <CloudDownload size={18} />
                     同步其他账号
                   </button>
@@ -516,7 +577,7 @@ function App({ start }: { start: Ledger }) {
                     导入 JSON 备份
                   </button>
                   <small>
-                    切换档案只读取本机数据。手机共用一个官网会话，登录新账号前可先到「数据管理」清除登录状态。
+                    各账号单独保存登录状态，过期后需重新登录。切换档案后点「同步记录」即可更新。点「同步其他账号」可登录新账号。
                   </small>
                 </>
               )}
@@ -589,7 +650,7 @@ function App({ start }: { start: Ledger }) {
                           <small>备份含 UID 和逐抽记录，请勿公开。卸载前请备份每个账号。</small>
                         </>
                       )}
-                      <button onClick={() => M('清除官网登录状态')}>清除官网登录状态</button>
+                      <button onClick={() => M('清除所有官网登录状态')}>清除所有官网登录状态</button>
                       <button onClick={() => showDemo(true)}>查看演示档案</button>
                     </>
                   )}
@@ -681,10 +742,10 @@ function App({ start }: { start: Ledger }) {
                   </button>
                 </>
               )}
-              {panel === '清除官网登录状态' && (
+              {panel === '清除所有官网登录状态' && (
                 <>
                   <p>
-                    将清除潮迹内的云鸣潮登录状态。下次同步需要重新登录。保留本机抽卡记录、备注和规划。
+                    将退出潮迹内所有云鸣潮账号。下次同步时需要分别登录。本机抽卡记录、备注和规划都会保留。
                   </p>
                   <button
                     onClick={() => {

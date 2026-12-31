@@ -30,8 +30,9 @@ export class CloudProfiles<T extends object> {
       }
     }
   }
-  private save() {
-    this.store?.put(indexKey, JSON.stringify(Object.fromEntries(this.owners)))
+  private save(owners = this.owners) {
+    this.store?.put(indexKey, JSON.stringify(Object.fromEntries(owners)))
+    this.owners = owners
   }
   private profile(key: string) {
     const existing = this.handles.get(key)
@@ -49,6 +50,9 @@ export class CloudProfiles<T extends object> {
   private keyFor(uid: string) {
     if (uid) return [...this.owners].find(([, id]) => id === uid)?.[0]
   }
+  has(uid: string) {
+    return !!this.keyFor(uid)
+  }
   start(active: string, fresh = false) {
     const existing = fresh ? undefined : this.keyFor(active)
     const key = existing ?? randomUUID()
@@ -59,17 +63,28 @@ export class CloudProfiles<T extends object> {
     const profile = this.profile(key)
     return {
       profile,
+      revokeMismatch: async () => {
+        // Only retire the partition we actually opened. The UID returned by the
+        // website may already have a different, perfectly valid partition.
+        if (!existing || this.owners.get(key) !== active) return
+        this.owners.set(key, '')
+        this.save()
+        await this.retire(key)
+      },
       finish: async (verifiedUid?: string) => {
         if (!verifiedUid) {
           if (!existing) await this.retire(key)
           return
         }
         check(uidOK(verifiedUid), '无法关联云端账号')
+        check(fresh || !active || verifiedUid === active, '登录账号与当前档案不一致，未更改登录状态')
         await this.flush?.(profile)
         const previous = this.keyFor(verifiedUid)
-        if (previous && previous !== key) this.owners.set(previous, '')
-        this.owners.set(key, verifiedUid)
-        this.save()
+        // Keep the previous binding usable until the replacement is durable.
+        const next = new Map(this.owners)
+        if (previous && previous !== key) next.set(previous, '')
+        next.set(key, verifiedUid)
+        this.save(next)
         if (previous && previous !== key) await this.retire(previous)
       },
     }

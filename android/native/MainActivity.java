@@ -33,6 +33,9 @@ public final class MainActivity extends Activity {
     private MaterialFiles materials;
     private volatile HttpsURLConnection connection;
     private WebView local, cloud;
+    private CloudSessions sessions;
+    private CloudProfiles.Attempt login;
+    private CookieManager cloudCookies;
     private FrameLayout root;
     private LinearLayout browser;
     private TextView note;
@@ -62,6 +65,9 @@ public final class MainActivity extends Activity {
     private static String quote(String text){return JSONObject.quote(text).replace("\u2028","\\u2028").replace("\u2029","\\u2029");}
     private void send(String kind,String message){
         handler.post(()->{if(alive())local.evaluateJavascript("window.mobileEvent("+quote(kind)+","+quote(message)+")",null);});
+    }
+    private void cloudEvent(String kind,String message,int attempt){
+        handler.post(()->{if(alive())local.evaluateJavascript("window.mobileEvent("+quote(kind)+","+quote(message)+","+attempt+")",null);});
     }
     private void problem(String text){send("error",text);}
     private void palette(boolean light){
@@ -99,6 +105,7 @@ public final class MainActivity extends Activity {
         catch(IOException e){finish();return;}
         materials=new MaterialFiles(this);
         local=new WebView(this);
+        sessions=new CloudSessions(handler,getNoBackupFilesDir(),archive.getBaseFile().exists());
         root.addView(local,new FrameLayout.LayoutParams(-1,-1));
         WebSettings options=local.getSettings();
         options.setJavaScriptEnabled(true);
@@ -219,7 +226,24 @@ public final class MainActivity extends Activity {
             }
         }
         @JavascriptInterface public void systemTheme(boolean light){handler.post(()->palette(light));}
-        @JavascriptInterface public void openCloud(){handler.post(()->{if(alive()&&cloud==null)openOfficial();});}
+        @JavascriptInterface public boolean hasLogin(String uid){return sessions.hasLogin(uid);}
+        @JavascriptInterface public void openCloud(String uid,boolean fresh,int id){
+            try{
+                CloudProfiles.Attempt attempt=sessions.start(id,uid,fresh);
+                handler.post(()->{
+                    if(!alive()||!sessions.current(attempt))return;
+                    if(cloud!=null){cloudEvent("error","请先结束上一次同步。",id);return;}
+                    openOfficial(attempt);
+                });
+            }catch(UnsupportedOperationException e){
+                cloudEvent("error","当前系统 WebView 不支持独立登录。请更新 Android 系统 WebView，或粘贴目标账号的记录链接。原有登录已保留。",id);
+            }catch(IllegalStateException e){
+                cloudEvent("error","无法读取登录信息，请重试或粘贴记录链接。本机档案已保留。",id);
+            }
+        }
+        @JavascriptInterface public boolean finishCloud(int id,String verifiedUid){
+            return sessions.finish(id,verifiedUid);
+        }
         @JavascriptInterface public void cancel(){
             handler.post(()->closeOfficial());
             HttpsURLConnection c=connection;
@@ -233,10 +257,10 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void resetLogin(){
             handler.post(()->{
                 closeOfficial();
-                WebStorage.getInstance().deleteAllData();
-                local.clearCache(true);
-                CookieManager manager=CookieManager.getInstance();
-                manager.removeAllCookies(done->{manager.flush();send("ok","已清除潮迹内的官网登录状态");});
+                sessions.clearAll(local,ok->{
+                    if(ok)send("ok","已清除潮迹内所有账号的官网登录状态");
+                    else problem("部分登录状态未能清除，请更新系统 WebView 并重启潮迹后重试。本机档案已保留。");
+                });
             });
         }
         @JavascriptInterface public void pick(){
@@ -333,7 +357,18 @@ public final class MainActivity extends Activity {
     }
     private boolean capture(WebView from,Uri uri){
         if(!history(uri))return false;
-        handler.post(()->{if(from==cloud&&alive()){closeOfficial();send("history",uri.toString());}});
+        handler.post(()->{
+            if(from!=cloud||!alive())return;
+            CloudProfiles.Attempt attempt=login;
+            boolean flushed=closeOfficial();
+            if(!sessions.current(attempt))return;
+            if(!flushed){
+                cloudEvent("error","无法保存官网会话，请重试或粘贴记录链接。",attempt.id);
+                return;
+            }
+            if(sessions.capture(attempt,uri.toString()))cloudEvent("history",uri.toString(),attempt.id);
+            else cloudEvent("error","官网记录与所选账号不一致或链接无效，未写入记录。请核对档案，或点「同步其他账号」单独登录。",attempt.id);
+        });
         return true;
     }
     private void reveal(WebView from){
@@ -341,8 +376,8 @@ public final class MainActivity extends Activity {
         browser.setVisibility(View.VISIBLE);
         cloud.requestFocus();
     }
-    private void closeOfficial(){
-        if(cloud==null)return;
+    private boolean closeOfficial(){
+        if(cloud==null)return true;
         WebView view=cloud;
         cloud=null;
         root.removeView(browser);
@@ -351,9 +386,16 @@ public final class MainActivity extends Activity {
         view.stopLoading();
         view.clearHistory();
         view.destroy();
-        CookieManager.getInstance().flush();
+        login=null;
+        try{cloudCookies.flush();return true;}
+        catch(RuntimeException e){return false;}
+        finally{cloudCookies=null;}
     }
-    private void cancelOfficial(){closeOfficial();send("cancel","");}
+    private void cancelOfficial(){
+        int id=login.id;
+        closeOfficial();
+        cloudEvent("cancel","",id);
+    }
     private void checkPage(WebView from){
         if(!alive()||cloud!=from)return;
         long t=android.os.SystemClock.elapsedRealtime();
@@ -381,7 +423,20 @@ public final class MainActivity extends Activity {
         handler.postDelayed(()->checkPage(from),850);
     }
     @SuppressLint("SetJavaScriptEnabled")
-    private void openOfficial(){
+    private void openOfficial(CloudProfiles.Attempt attempt){
+        if(!sessions.current(attempt))return;
+        WebView view=new WebView(this);
+        try{
+            cloudCookies=sessions.attach(view,attempt);
+            cloudCookies.setAcceptThirdPartyCookies(view,true);
+        }catch(RuntimeException|LinkageError e){
+            cloudCookies=null;
+            view.destroy();
+            cloudEvent("error","无法启用独立登录，请更新系统 WebView 后重试，或粘贴记录链接。",attempt.id);
+            return;
+        }
+        login=attempt;
+        cloud=view;
         recordStep=false;lastTry=0;attempts=0;began=android.os.SystemClock.elapsedRealtime();
         browser=new LinearLayout(this);
         browser.setOrientation(LinearLayout.VERTICAL);
@@ -390,18 +445,16 @@ public final class MainActivity extends Activity {
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
         note=new TextView(this);
         note.setTextColor(Color.WHITE);note.setTextSize(13);
-        note.setText("云鸣潮 · mc.kurogames.com\n登录后可点 工具 › 唤取记录");
+        note.setText("云鸣潮 · mc.kurogames.com\n"+(attempt.fresh?"请登录要同步的账号":"登录后可点 工具 › 唤取记录"));
         note.setPadding(dp(10),dp(6),0,dp(6));
         toolbar.addView(note,new LinearLayout.LayoutParams(0,-2,1f));
         Button retry=new Button(this);retry.setText("重试");retry.setMinWidth(0);
-        retry.setOnClickListener(v->{closeOfficial();openOfficial();});
+        retry.setOnClickListener(v->{closeOfficial();openOfficial(attempt);});
         toolbar.addView(retry,new LinearLayout.LayoutParams(dp(64),-2));
         Button exit=new Button(this);exit.setText("取消");exit.setMinWidth(0);
         exit.setOnClickListener(v->cancelOfficial());
         toolbar.addView(exit,new LinearLayout.LayoutParams(dp(64),-2));
         browser.addView(toolbar,new LinearLayout.LayoutParams(-1,-2));
-        WebView view=new WebView(this);
-        cloud=view;
         view.setSaveEnabled(false);
         view.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         WebSettings settings=view.getSettings();
@@ -413,7 +466,6 @@ public final class MainActivity extends Activity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setSupportMultipleWindows(false);
         settings.setJavaScriptCanOpenWindowsAutomatically(true);
-        CookieManager.getInstance().setAcceptThirdPartyCookies(view,true);
         view.setWebChromeClient(new WebChromeClient(){
             @Override public boolean onConsoleMessage(ConsoleMessage m){return true;}
         });
@@ -439,8 +491,8 @@ public final class MainActivity extends Activity {
             }
         });
         browser.addView(view,new LinearLayout.LayoutParams(-1,0,1));
-        // Keep the page laid out while checking whether the existing session is still valid.
-        browser.setVisibility(View.INVISIBLE);
+        // Show a fresh login immediately. Only returning accounts need a silent check.
+        browser.setVisibility(attempt.fresh?View.VISIBLE:View.INVISIBLE);
         root.addView(browser,new FrameLayout.LayoutParams(-1,-1));
         view.loadUrl(CLOUD);
         handler.postDelayed(()->checkPage(view),700);

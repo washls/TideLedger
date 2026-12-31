@@ -146,7 +146,10 @@ const fixture = {
   complete: ['1'],
 }
 const stub = () => {
-  window.test = { saved: '', out: {}, calls: [], fail: 0, uid: '100000001', cloud: 0 }
+  window.test = {
+    saved: '', out: {}, calls: [], fail: 0, uid: '100000001', cloud: 0,
+    opens: [], finishes: [], resets: 0,
+  }
   window.Tide = {
     material(id,op,key,value){
       const done=v=>setTimeout(()=>materialReply(id,v),0)
@@ -175,6 +178,7 @@ const stub = () => {
       return localStorage.getItem('qa') || ''
     },
     save(text) {
+      if (test.failSave) return false
       test.saved = text
       localStorage.setItem('qa', text)
       return true
@@ -190,6 +194,8 @@ const stub = () => {
     },
     cancel() {},
     resetLogin() {
+      test.resets++
+      localStorage.removeItem('qaLogins')
       window.mobileEvent('ok', '已清除')
     },
     write(kind, value) {
@@ -197,18 +203,23 @@ const stub = () => {
     },
     systemTheme() {},
     exit() {},
-    openCloud() {
+    hasLogin(uid) {
+      return JSON.parse(localStorage.qaLogins || '[]').includes(uid)
+    },
+    openCloud(uid, fresh, attempt) {
       test.cloud++
-      setTimeout(
-        () =>
-          mobileEvent(
-            'history',
-            'https://aki-gm-resources.aki-game.com/aki/gacha/index.html#/record?player_id=' +
-              test.uid +
-              '&record_id=fixture&resources_id=demo&svr_id=cn',
-          ),
-        100,
-      )
+      test.opens.push([uid, fresh, attempt])
+      const link = 'https://aki-gm-resources.aki-game.com/aki/gacha/index.html#/record?player_id=' +
+        test.uid + '&record_id=fixture&resources_id=demo&svr_id=cn'
+      test.deliver = () => mobileEvent('history', link, attempt)
+      if (!test.hold) setTimeout(test.deliver, 100)
+    },
+    finishCloud(attempt, uid) {
+      test.finishes.push([attempt, uid, JSON.parse(localStorage.qa || '{}').active])
+      if (test.failLogin) return false
+      if (uid && !this.hasLogin(uid))
+        localStorage.qaLogins = JSON.stringify([...JSON.parse(localStorage.qaLogins || '[]'), uid])
+      return true
     },
     query(id, b) {
       const x = JSON.parse(b),
@@ -290,6 +301,105 @@ const paste = async (text) => {
   )
   await sleep(100)
 }
+async function checkCloudAccounts() {
+  const a = '100000001', b = '100000002', c = '100000003'
+  const other = async () => {
+    await click('[aria-label="数据管理"]')
+    await button('切换账号')
+    await button('同步其他账号')
+  }
+  const deliver = async () => {
+    await evaluate('test.deliver()')
+    await sleep(100)
+  }
+  const finish = async (id, uid, active) =>
+    assert.deepEqual(await evaluate('test.finishes.at(-1)'), [id, uid, active])
+
+  // First record which UID was actually saved, then open a separate login.
+  await evaluate('test.hold=true')
+  await button('云鸣潮同步')
+  await deliver()
+  assert.deepEqual(await evaluate('test.opens'), [['', false, 1]])
+  await finish(1, a, a)
+  await back()
+  await other()
+  await deliver()
+  assert.match(await evaluate("document.querySelector('dialog').innerText"), /已登录当前账号/)
+  assert.equal(await evaluate('test.calls.length'), 13)
+  await back()
+  await finish(2, '', a)
+
+  // A late reply from an abandoned attempt cannot complete or cancel its replacement.
+  await evaluate('test.stale=test.deliver;test.uid="100000002"')
+  await other()
+  assert.deepEqual(await evaluate('test.opens.at(-1)'), [a, true, 3])
+  await evaluate("test.stale();mobileEvent('cancel','',2);mobileEvent('error','过期回调',2)")
+  assert.equal(await evaluate('test.calls.length'), 13)
+  await deliver()
+  await finish(3, b, b)
+  assert.equal(await evaluate('test.resets'), 0)
+  assert.deepEqual(await evaluate("JSON.parse(localStorage.qa).accounts.map(a=>a.book.uid)"), [a, b])
+  await back()
+  await send('Page.reload')
+  await sleep(800)
+  await evaluate('test.hold=true;test.uid="100000002"')
+  await button('同步记录')
+  await deliver()
+  assert.deepEqual(await evaluate('test.opens'), [[b, false, 1]])
+  await finish(1, b, b)
+  await back()
+  await button('10••••002')
+  assert.equal(await evaluate("document.querySelectorAll('dialog .badge.good').length"), 2)
+  await snap('saved-logins')
+  await click('dialog button span.grow')
+  await evaluate('test.uid="100000001"')
+  await button('同步记录')
+  await deliver()
+  assert.deepEqual(await evaluate('test.opens.at(-1)'), [a, false, 2])
+  await finish(2, a, a)
+  await back()
+  await other()
+  await deliver()
+  await button('同步当前账号')
+  await sleep(400)
+  await finish(3, a, a)
+  await back()
+  await other()
+  await evaluate("mobileEvent('cancel','',4)")
+  await finish(4, '', a)
+  await other()
+  await evaluate("mobileEvent('error','无法打开登录页',5)")
+  await finish(5, '', a)
+  await back()
+
+  await evaluate('test.uid="100000003";test.failSave=true')
+  await other()
+  await deliver()
+  await finish(6, '', a)
+  assert.match(await evaluate("document.querySelector('dialog').innerText"), /未保存/)
+  await back()
+  await evaluate('test.failSave=false;test.failLogin=true')
+  await other()
+  await deliver()
+  await finish(7, c, c)
+  assert.match(await evaluate("document.querySelector('dialog [role=alert]').innerText"), /记录已保存/)
+  assert.deepEqual(await evaluate('JSON.parse(localStorage.qaLogins)'), [a, b])
+  await back()
+  await other()
+  await button('取消')
+  await deliver()
+  await finish(8, '', c)
+  assert.equal(await evaluate('test.finishes.length'), 8)
+  assert.equal(await evaluate('test.resets'), 0)
+  await click('[aria-label="数据管理"]')
+  await button('清除所有官网登录状态')
+  await button('确认清除')
+  assert.equal(await evaluate('test.resets'), 1)
+  assert.deepEqual(await evaluate("JSON.parse(localStorage.qa).accounts.map(a=>a.book.uid)"), [a, b, c])
+  await evaluate("localStorage.removeItem('qa')")
+  await send('Page.reload')
+  await sleep(900)
+}
 try {
   const list = await send('Target.getTargets')
   sessionId = (
@@ -307,6 +417,7 @@ try {
   await size(375, 812)
   await send('Page.navigate', { url: 'https://appassets.androidplatform.net/index.html' })
   await sleep(900)
+  await checkCloudAccounts()
   await snap('welcome')
   await button('独立试算')
   assert.ok(await evaluate("!!document.querySelector('.planGrid')"))
@@ -751,6 +862,7 @@ try {
     Array.from({ length: 13 }, (_, i) => i + 1),
   )
   assert.equal(await evaluate('test.cloud'), 1)
+  assert.equal(await evaluate('test.finishes.length'), 1)
   assert.equal(await evaluate('JSON.parse(test.saved).accounts[0].book.draws.length'), 29)
   assert.equal(await evaluate('test.manifestCount'),materialReads)
   assert.doesNotMatch(await evaluate('test.saved'), /record_id|demo\+paste|ERR_INTERNET|https:/)
@@ -777,10 +889,12 @@ try {
   await button('同步记录')
   await sleep(300)
   assert.match(await evaluate('document.body.innerText'), /账号不一致/)
+  assert.deepEqual(await evaluate('test.finishes.at(-1)'), [3, '', fixture.uid])
   await back()
   await inject({ ...fixture, uid: '100000002' })
   await button('确认合并')
   await back()
+  assert.deepEqual(await evaluate('JSON.parse(localStorage.qaLogins)'), [fixture.uid])
   await click('[aria-label="数据管理"]')
   await snap('settings')
   await evaluate("document.querySelector('.github-link').scrollIntoView({block:'center'})")
@@ -1092,7 +1206,7 @@ try {
   console.log(
     'PASS',
     log.length,
-    'views, demo, JSON roundtrip, sync, paste, offline, cancel, switch, dedup, account mismatch, undo, restart',
+    'views, demo, JSON roundtrip, sync, paste, offline, cancel, independent logins, switch, dedup, account mismatch, undo, restart',
   )
 } finally {
   fs.writeFileSync(work + '/results.json', JSON.stringify({ log, errors }, null, 2))
