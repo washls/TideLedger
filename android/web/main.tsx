@@ -199,6 +199,7 @@ function App({ start }: { start: Ledger }) {
           if (!controller.signal.aborted) B('正在同步 · ' + n + ' / 13')
         },
         controller.signal,
+        library.catalog,
       )
       if (controller.signal.aborted) return
       merge(result.book, result.counts)
@@ -218,7 +219,7 @@ function App({ start }: { start: Ledger }) {
       } else if (kind === 'history') {
         if (busy) await readHistory(value, expected.current)
       } else if (kind === 'file') {
-        const file = parseFile(value)
+        const file = parseFile(value, library.catalog)
         close()
         F(file)
         M('导入确认')

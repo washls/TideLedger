@@ -30,14 +30,15 @@ let win: BrowserWindow,
 let activeSync: AbortController | undefined
 let cloudProfiles: ReturnType<typeof createCloudProfiles>
 const pages: TablePage[] = []
+async function activeCatalog(): Promise<Catalog> {
+  // MaterialStore verifies the local snapshot and falls back to the bundled catalog.
+  const store = new MaterialStore(materialIO)
+  await store.load()
+  return store.active.catalog
+}
 async function scanWindow() {
   check(!busy, '正在同步中')
-  const cat: Catalog = JSON.parse(fs.readFileSync(path.join(__dirname, 'assets/catalog.json'), 'utf8'))
-  try {
-    const verified = new MaterialStore(materialIO)
-    await verified.load()
-    Object.assign(cat, verified.active.catalog)
-  } catch { /* The scanner always retains its offline catalog. */ }
+  const cat = await activeCatalog()
   if (verify) {
     const page = pages.length + 1
     check(page <= 2, '测试样例到此为止')
@@ -223,6 +224,7 @@ async function invoke(op: string, arg: any) {
         raw: arg,
         active,
         signal: ctrl.signal,
+        catalog: activeCatalog,
         local: () => localCandidate(ledger.get('path'), active),
         fetcher: verify
           ? async (_url, options) => {
@@ -324,7 +326,8 @@ async function invoke(op: string, arg: any) {
       const f = res.filePaths[0]
       check(fs.statSync(f).size <= 48 * 1024 * 1024, '文件超过 48 MB')
       try {
-        book = readArchive(JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')))
+        const data = JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, ''))
+        book = readArchive(data, await activeCatalog())
       } catch (e) {
         if (e instanceof Notice) throw e
         throw new Notice('JSON 格式有误，原记录未修改')

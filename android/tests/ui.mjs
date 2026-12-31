@@ -222,6 +222,17 @@ const stub = () => {
         resourceType: '武器',
         qualityLevel: 3,
       }
+      let data = [item, item]
+      if (test.poolRows) data = test.poolRows[p] ?? []
+      else if (test.assetsDemo) {
+        data = p > 2 ? [] : [{
+          ...item,
+          qualityLevel: 5,
+          resourceId: p === 1 ? '9991' : '21099999',
+          name: p === 1 ? '未收录角色' : '未收录武器',
+          resourceType: p === 1 ? '角色' : '武器',
+        }]
+      }
       setTimeout(
         () =>
           window.tideReply(
@@ -230,9 +241,7 @@ const stub = () => {
               code: test.fail === p ? -1 : 0,
               playerId: test.uid,
               cardPoolType: p,
-              data: test.assetsDemo ? p<=2?[{...item,qualityLevel:5,
-                resourceId:p===1?'9991':'21099999',name:p===1?'未收录角色':'未收录武器',
-                resourceType:p===1?'角色':'武器'}]:[] : [item,item],
+              data,
             }),
           ),
         test.delay || 5,
@@ -1005,6 +1014,30 @@ try {
   assert.ok(await evaluate("document.querySelector('.pull-people img[src^=\"data:image\"]')!==null"))
   await focusMonth()
   await snap('materials-month')
+  // Only the active, signed fixture contains 9991. Both import routes must see it.
+  const fromPack = {
+    resourceId: '9991', name: '测试新角色', resourceType: '新分类',
+    qualityLevel: 5, time: '2026-03-01 00:00:00',
+  }
+  const beforeImport = await evaluate('localStorage.qa')
+  await inject({ uid: '100000006', data: [{ ...fromPack, pool: 1 }] })
+  assert.match(await evaluate("document.querySelector('dialog').innerText"), /导入确认/)
+  await back()
+  await button('总览')
+  const poolRows = {
+    1: [fromPack],
+    2: [{ ...fromPack, resourceId: '29999999', name: '测试未知武器' }],
+  }
+  await evaluate('test.poolRows=' + JSON.stringify(poolRows))
+  await button('同步记录')
+  await sleep(500)
+  const issue = await evaluate("document.querySelector('dialog').innerText")
+  assert.match(issue, /未知物品类型.*武器活动.*测试未知武器.*原始类型.*新分类/s)
+  assert.doesNotMatch(issue, /record_id|100000006|https:/)
+  await snap('unknown-item-type')
+  assert.equal(await evaluate('localStorage.qa'), beforeImport)
+  await back()
+  await button('分析')
   await click('[aria-label="数据管理"]')
   await button('素材管理')
   await snap('materials')
@@ -1042,6 +1075,15 @@ try {
   assert.equal(await evaluate("JSON.stringify(JSON.parse(localStorage.qa).accounts.at(-1).book.draws)"),original)
   await back()
   assert.equal(await evaluate("document.querySelector('.month-initial').textContent"),'未')
+  await button('总览')
+  const builtinRows = { 1: [{ ...fromPack, resourceId: '1203', name: '安可' }] }
+  await evaluate('test.uid="100000006";test.poolRows=' + JSON.stringify(builtinRows))
+  await button('同步记录')
+  await sleep(850)
+  assert.match(await evaluate("document.querySelector('dialog').innerText"), /本次导入/)
+  const added = await evaluate('JSON.parse(localStorage.qa).accounts.at(-1).book.draws.at(-1)')
+  assert.equal(added.time, fromPack.time)
+  assert.equal(added.kind, '角色')
   assert.deepEqual(errors, [])
   assert.ok(
     log.every((s) => s.overflow.length === 0),

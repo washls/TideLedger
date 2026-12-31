@@ -1,5 +1,6 @@
 import {
   Archive,
+  type Catalog,
   Plan,
   initial,
   planData,
@@ -19,14 +20,14 @@ export type Ledger = {
   syncMaterials?: boolean
 }
 
-export function parseFile(text: string) {
+export function parseFile(text: string, catalog: Catalog) {
   let data: unknown
   try {
     data = JSON.parse(text.replace(/^\uFEFF/, ''))
   } catch {
     throw new Notice('无法解析文件，请选择潮迹导出的 JSON 备份')
   }
-  return readArchive(data)
+  return readArchive(data, catalog)
 }
 
 export function loadLedger(raw: string): Ledger {

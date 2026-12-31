@@ -559,6 +559,75 @@ test('WaveTools 的物品 ID 与记录 ID 区分，兼容补零编号', () => {
   assert.equal(a.draws[0].id, '1409')
   assert.equal(a.draws[0].pool, 1)
 })
+test('物品类型 · 中英文、繁体、全角和空白兼容，未收录的物品也能保留明确类型', () => {
+  const row = { ...r('1102'), id: '99999', kind: undefined }
+  for (const resourceType of [' 角色 ', '共鸣者', '共鳴者', 'role', 'Character', 'ＲＥＳＯＮＡＴＯＲ']) {
+    assert.equal(normalize({ ...row, resourceType }).kind, '角色')
+  }
+  for (const item_type of ['武\u200b器', ' weapon\n', 'ＷｅＡｐＯＮ']) {
+    assert.equal(normalize({ ...row, kind: '', item_type }).kind, '武器')
+  }
+  assert.equal(normalize({ ...row, resource_type: 'Role' }).kind, '角色')
+  assert.equal(normalize({ ...row, itemType: 'weapon' }).kind, '武器')
+  for (const kind of ['角色碎片', '武器材料', 1, 2, ['武器'], 'constructor']) {
+    assert.throws(() => normalize({ ...row, kind }, undefined, cat), /未知物品类型/)
+  }
+})
+test('物品类型 · 按物品 ID 与星级补全，保留原名、同秒重复项和记录顺序', () => {
+  const first = { ...r('1102'), name: '旧名称', kind: undefined }
+  const second = { ...r('80080002'), kind: '投影' }
+  const raw = {
+    uid: ten.uid,
+    order: 'asc',
+    list: [
+      { ...first, id: '80080001', item_id: first.id },
+      { ...second, id: '1102', resourceId: +second.id },
+      { ...second, kind: null },
+    ],
+  }
+  assert.throws(() => readArchive(raw), /第 1 条.*未知物品类型/)
+  const parsed = readArchive(raw, cat)
+  assert.deepEqual(parsed.draws, [
+    { ...first, kind: '角色' },
+    r('80080002'),
+    r('80080002'),
+  ])
+  assert.deepEqual(readArchive(parsed), parsed)
+  assert.doesNotMatch(JSON.stringify(parsed), /"kind":"投影"/)
+})
+test('物品类型 · 星级、类型字段、素材库或五星卡池冲突时不能猜测或静默改写', () => {
+  const missing = { ...r('1102'), kind: undefined }
+  assert.throws(() => normalize({ ...missing, star: 3 }, 1, cat), /星级.*角色活动.*散华.*未提供/)
+  assert.throws(() => normalize({ ...missing, id: '9988' }, 1, cat), /未知物品类型/)
+  assert.throws(() => normalize({ ...r('1102'), resourceType: 'weapon' }, 1, cat), /互相冲突/)
+  assert.throws(() => normalize({ ...missing, kind: 'weapon' }, 1, cat), /与素材库不符/)
+  assert.throws(
+    () => normalize({ ...r('21010015'), kind: '新类型' }, 1, cat),
+    /五星物品类型与卡池不符.*角色活动.*浩境粼光.*新类型/,
+  )
+})
+test('物品类型 · 诊断指出卡池、名称、编号及原始类型，不输出查询凭据或整个对象', () => {
+  const row = { ...r('1102', 12), id: '9911', name: '测试物品' }
+  for (const [kind, expected] of [
+    ['新类别', '新类别'],
+    [7, '7'],
+    [undefined, '未提供'],
+    ['  ', '空白'],
+    [url, '已隐藏'],
+    [{ link: url }, '对象'],
+    ['\u202e新\n类别', '新类别'],
+  ] as const) {
+    assert.throws(
+      () => readArchive({ uid: ten.uid, draws: [draws[0], { ...row, kind }] }, cat),
+      (e: Error) => {
+        assert.match(e.message, /第 2 条.*未知物品类型.*角色忆旅.*测试物品.*9911.*已取消本次导入/)
+        assert.ok(e.message.includes('原始类型「' + expected + '」'))
+        assert.doesNotMatch(e.message, /https|fixture|record_id|123456789|\u202e|\n/)
+        return true
+      },
+    )
+  }
+})
 test('Wuwa Gacha Tool 分池 JSON 还原同秒顺序，拒绝模拟或混池记录', () => {
   const raw = draws
     .slice()
@@ -831,6 +900,56 @@ const syncMock = () => {
   }
   return { options, events }
 }
+test('同步 · 云鸣潮、粘贴与本机日志共用当前素材库，未知类型按物品 ID 还原', async () => {
+  const updated: Catalog = {
+    ...cat,
+    '9991': { id: '9991', name: '新角色', kind: '角色', star: 5 },
+  }
+  for (const mode of ['cloud', 'link', 'auto'] as const) {
+    const { options } = syncMock()
+    let loads = 0
+    const result = await synchronize({
+      ...options,
+      mode,
+      raw: androidLink,
+      catalog: async () => {
+        loads++
+        return updated
+      },
+      fetcher: async (_dest, opt) => {
+        const pool = Number(JSON.parse(String(opt?.body)).cardPoolType)
+        const row = { time: draws[0].time, resourceType: '其他' }
+        const data = pool === 1 ? [
+          { ...row, resourceId: 9991, name: '新角色', qualityLevel: 5 },
+          { ...row, resourceId: 80080002, name: '投影·心象长刃', qualityLevel: 3 },
+        ] : []
+        return Response.json({ code: 0, data })
+      },
+    })
+    assert.equal(loads, 1)
+    assert.equal(result.counts[0], 2)
+    assert.equal(result.counts.length, 13)
+    assert.deepEqual(result.book.draws.map((d) => d.kind), ['武器', '角色'])
+  }
+})
+test('同步 · 未知类型中止整批，不跳过单抽、不重复打开云端', async () => {
+  const { options, events } = syncMock()
+  let calls = 0
+  await assert.rejects(
+    synchronize({
+      ...options,
+      catalog: async () => cat,
+      fetcher: async () => {
+        calls++
+        const unknown = { ...r('1102', 2), id: '99001', name: '未收录', kind: '新分类' }
+        return Response.json({ code: 0, data: [calls === 1 ? r('1102') : unknown] })
+      },
+    }),
+    /未知物品类型.*武器活动.*未收录.*新分类.*原有记录未更改/,
+  )
+  assert.equal(calls, 2)
+  assert.deepEqual(events, ['本机'])
+})
 test('粘贴 · 仅向固定接口依次查询 13 池，不打开云鸣潮、不保存原文', async () => {
   const { options, events } = syncMock()
   const calls: number[] = []

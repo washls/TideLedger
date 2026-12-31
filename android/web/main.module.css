@@ -271,6 +271,7 @@
 .copy,
 .menu p {
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   line-height: 1.9;
   margin: 10px 0;
 }

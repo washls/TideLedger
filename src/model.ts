@@ -144,7 +144,61 @@ export function poolId(v: unknown) {
   const i = official.indexOf(t)
   return i > 0 ? i : pools.findIndex((p, i) => i > 0 && (t === p || t === p + '唤取'))
 }
-export function normalize(d: any, force?: number): Draw {
+function parseKind(value: unknown): Draw['kind'] | undefined {
+  if (typeof value !== 'string' || value.length > 80) return
+  const text = value
+    .normalize('NFKC')
+    .replace(/[\u200b-\u200d\ufeff]/g, '')
+    .trim()
+    .toLowerCase()
+  if (/^(角色|共[鸣鳴]者|role|character|resonator)$/.test(text)) return '角色'
+  if (text === '武器' || text === 'weapon') return '武器'
+}
+
+// Diagnostics can be shared in screenshots. Never echo a URL, a whole object or a long token.
+function diagnosticLabel(value: unknown) {
+  if (typeof value === 'object') return Array.isArray(value) ? '数组' : '对象'
+  const text = String(value)
+    .replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, '')
+    .trim()
+  if (!text) return '空白'
+  if (text.length > 60 || /[<>/\\?&=%#]|\d{9,}|[a-z0-9_-]{32,}/i.test(text)) return '已隐藏'
+  return text
+}
+
+function resolveKind(
+  values: unknown[],
+  { pool, id, name, star }: Pick<Draw, 'pool' | 'id' | 'name' | 'star'>,
+  catalog?: Catalog,
+): Draw['kind'] {
+  function reject(reason: string): never {
+    const raw = values.filter((v) => v != null).map(diagnosticLabel).join('、') || '未提供'
+    throw new Notice(
+      `${reason}。${pools[pool]}池 · ${diagnosticLabel(name)}（ID ${id}），原始类型「${raw}」。` +
+        '已取消本次导入，原有记录未更改。',
+    )
+  }
+  let kind: Draw['kind'] | undefined
+  for (const value of values) {
+    const parsed = parseKind(value)
+    if (!parsed) continue
+    if (kind && kind !== parsed) reject('记录中的物品类型互相冲突')
+    kind = parsed
+  }
+  // Names can change between material releases. Never guess from the pool or an ID prefix.
+  const item = catalog?.[id]
+  if (item && item.id === id && item.star === star) {
+    if (kind && kind !== item.kind) reject('物品类型与素材库不符')
+    kind = item.kind
+  }
+  if (!kind)
+    return reject(item && item.star !== star ? '未知物品类型，星级与素材库不符' : '未知物品类型')
+  if (star === 5 && (isEvent(pool) || isWeapon(pool)) && (kind === '武器') !== isWeapon(pool))
+    reject('五星物品类型与卡池不符')
+  return kind
+}
+
+export function normalize(d: any, force?: number, catalog?: Catalog): Draw {
   check(d && typeof d === 'object', '抽卡记录不是对象')
   check(!d.isMock && !d.is_mock && !d.mockBatchId, '检测到模拟记录，请只导入真实逐抽存档')
   const declared = d.pool ?? d.cardPoolType ?? d.gacha_id ?? d.pool_type
@@ -154,9 +208,8 @@ export function normalize(d: any, force?: number): Draw {
   const otherPool = poolId(d.cardPoolType ?? d.gacha_type)
   if (otherPool > 0) check(otherPool === pool, '物品与所属卡池不一致')
   const star = Number(d.star ?? d.qualityLevel ?? d.quality_level ?? d.rarity ?? d.rank_type)
-  const id = String(d.resourceId ?? d.resource_id ?? d.item_id ?? d.id ?? '')
+  const id = String(d.resourceId ?? d.resource_id ?? d.item_id ?? d.itemId ?? d.id ?? '')
   const name = d.name ?? d.item_name
-  const kind = d.kind ?? d.resourceType ?? d.resource_type ?? d.item_type
   const time = String(d.time ?? '')
     .replace('T', ' ')
     .replaceAll('/', '-')
@@ -169,16 +222,19 @@ export function normalize(d: any, force?: number): Draw {
       !/[\x00-\x1f<>]/.test(name),
     '物品编号、名称或星级不正确',
   )
-  check(kind === '角色' || kind === '武器' || kind === '共鸣者', '未知物品类型')
+  const item = { id, name: name.trim(), star, pool }
+  const kind = resolveKind(
+    [d.kind, d.resourceType, d.resource_type, d.item_type, d.itemType],
+    item,
+    catalog,
+  )
   check(
     /^20\d\d-\d\d-\d\d \d\d:\d\d:\d\d$/.test(time) &&
       Number.isFinite(Date.parse(time.replace(' ', 'T') + 'Z')) &&
       new Date(time.replace(' ', 'T') + 'Z').toISOString().slice(0, 19) === time.replace(' ', 'T'),
     '日期应为 YYYY-MM-DD HH:mm:ss',
   )
-  const r: Draw = { id, name: name.trim(), star, kind: kind === '武器' ? '武器' : '角色', time, pool }
-  if (star === 5 && (isEvent(pool) || isWeapon(pool)))
-    check((kind === '武器') === isWeapon(pool), '五星物品类型与卡池不符')
+  const r: Draw = { ...item, kind, time }
   if (pool === 10 || pool === 11) {
     r.topic = d.topic || topicFor(time)
     check(typeof r.topic === 'string' && /^[\p{L}\d· _-]{1,36}$/u.test(r.topic), '联动主题格式不正确')
@@ -188,7 +244,7 @@ export function normalize(d: any, force?: number): Draw {
 }
 export const sorted = (list: Draw[]) =>
   list.sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0))
-export function readArchive(data: any): Archive {
+export function readArchive(data: any, catalog?: Catalog): Archive {
   const uid = String(data?.uid ?? data?.playerId ?? data?.info?.uid ?? '')
   check(uidOK(uid), '文件需要有效的数字 UID')
   const native = data.format === 'TideLedger'
@@ -214,7 +270,7 @@ export function readArchive(data: any): Archive {
     try {
       if (d?.uid != null || d?.playerId != null)
         check(String(d.uid ?? d.playerId) === uid, '文件混有不同账号')
-      return normalize(d)
+      return normalize(d, undefined, catalog)
     } catch (e) {
       throw new Notice('第 ' + (i + 1) + ' 条 · ' + (e instanceof Notice ? e.message : '记录异常'))
     }

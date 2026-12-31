@@ -1619,6 +1619,7 @@ dialog::backdrop {
 }
 .error {
   background: #3b2a2b;
+  overflow-wrap: anywhere;
   border-color: #8f514b;
   color: #f6bcae;
 }

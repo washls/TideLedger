@@ -6,12 +6,14 @@
 
 ## 下载与升级
 
-| 平台 | 下载 v1.2.0 | 安装与升级 |
+| 平台 | 下载 v1.2.1 | 安装与升级 |
 | --- | --- | --- |
-| Windows x64 | [免安装 ZIP](https://github.com/washls/TideLedger/releases/download/v1.2.0/TideLedger-v1.2.0-Windows-x64.zip) | 完整解压到可写目录，双击 `潮迹.exe`。升级前退出旧版，保留原目录中的 `data`。 |
-| Android 9 及以上 | [签名 APK](https://github.com/washls/TideLedger/releases/download/v1.2.0/TideLedger-v1.2.0-Android.apk) | 打开 APK，已有旧版时选择「更新」。请勿先卸载或清除应用数据。 |
+| Windows x64 | [免安装 ZIP](https://github.com/washls/TideLedger/releases/download/v1.2.1/TideLedger-v1.2.1-Windows-x64.zip) | 完整解压到可写目录，双击 `潮迹.exe`。升级前退出旧版，保留原目录中的 `data`。 |
+| Android 9 及以上 | [签名 APK](https://github.com/washls/TideLedger/releases/download/v1.2.1/TideLedger-v1.2.1-Android.apk) | 打开 APK，已有旧版时选择「更新」。请勿先卸载或清除应用数据。 |
 
-升级前建议先[备份每个账号的记录](#备份与换设备)。使用 1.1.1 或更早版本的玩家，请升级到 1.2.0 以继续接收[图鉴更新](#图鉴更新)。
+**1.2.1 修复了部分记录触发「未知物品类型」的问题。** 如果之前同步失败，升级后可重新同步。潮迹会用本地图鉴核对缺失或陌生的类型，仍无法确认时会指出卡池和物品，保留原有记录。
+
+升级前建议先[备份每个账号的记录](#备份与换设备)。使用 1.1.1 或更早版本的玩家，请升级到最新版以继续接收[图鉴更新](#图鉴更新)。
 
 [抽卡总结](#回看每一次出金) · [目标规划](#目标规划) · [第一次同步](#第一次同步) · [版本记录](https://github.com/washls/TideLedger/releases)
 

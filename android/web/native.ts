@@ -1,5 +1,5 @@
 import { request, parseLink } from '../../src/io'
-import { Notice, check } from '../../src/model'
+import { Notice, check, type Catalog } from '../../src/model'
 declare global {
   interface Window {
     Tide: {
@@ -57,6 +57,7 @@ export function fetchBook(
   uid: string,
   progress: (n: number) => void,
   signal: AbortSignal,
+  catalog: Catalog,
 ) {
   const url = new URL(link)
   check(
@@ -67,5 +68,5 @@ export function fetchBook(
   const args = parseLink(link)
   if (uid && uid !== args.playerId)
     throw new Notice('官网与当前账号不一致，未写入记录。可切换本地档案，或选择「同步其他账号」。')
-  return request(link, transport, progress, signal)
+  return request(link, transport, progress, signal, catalog)
 }

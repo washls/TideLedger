@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { Notice, check, pools } from './model'
+import { Notice, check, pools, type Catalog } from './model'
 import { extractRecordLink, parseLink, readableLink, request } from './io'
 
 export const cloudHome = 'https://mc.kurogames.com/cloud/index.html#/'
@@ -151,6 +151,7 @@ export type SyncOptions = {
   cloud: (reason: string, onVisible: () => void) => Promise<string>
   approve: (id: string, source: string) => Promise<boolean>
   progress?: (p: Step) => void
+  catalog?: () => Promise<Catalog>
   fetcher?: typeof fetch
   signal?: AbortSignal
 }
@@ -165,7 +166,13 @@ export async function synchronize(config: SyncOptions) {
     if (confirm || (config.active && config.active !== uid))
       check(await config.approve(uid, source), '已取消切换账号')
     state(source)
-    const all = await request(raw, config.fetcher, (n) => state(source, n), config.signal)
+    const all = await request(
+      raw,
+      config.fetcher,
+      (n) => state(source, n),
+      config.signal,
+      await config.catalog?.(),
+    )
     return { ...all, source }
   }
   if (config.mode === 'link') return run(extractRecordLink(config.raw || '').link, '唤取链接')

@@ -1,4 +1,5 @@
-import { check, Notice, normalize, sorted, uidOK, pools, type Archive, type Draw } from './model'
+import { check, Notice, normalize, sorted, uidOK, pools } from './model'
+import type { Archive, Catalog, Draw } from './model'
 const api = 'https://gmserver-api.aki-game2.com/gacha/record/query'
 export function parseLink(raw: string) {
   let u: URL
@@ -85,6 +86,7 @@ export async function request(
   transport: typeof fetch = fetch,
   progress?: (n: number) => void,
   signal?: AbortSignal,
+  catalog?: Catalog,
 ) {
   const args = parseLink(raw),
     draws: Draw[] = [],
@@ -132,7 +134,7 @@ export async function request(
       check(+payload.cardPoolType === i, '响应卡池不一致，已取消导入')
     const list = payload.data.map((d: any) => {
       check(!d?.playerId || String(d.playerId) === args.playerId, '返回了其他账号的记录')
-      return normalize(d, i)
+      return normalize(d, i, catalog)
     }) as Draw[]
     counts[i - 1] = list.length
     for (let j = 1; j < list.length; j++)
